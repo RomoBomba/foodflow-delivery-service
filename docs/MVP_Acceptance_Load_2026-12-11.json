@@ -1,0 +1,72 @@
+{
+  "started_utc": "2026-12-11T18:16:48.212800+00:00",
+  "finished_utc": "2026-12-11T18:22:48.213627+00:00",
+  "virtual_users": 20,
+  "warmup_seconds": 60,
+  "measurement_seconds": 300,
+  "pause_seconds": 1,
+  "counts": {
+    "cart-prep": {
+      "requests": 1178,
+      "statuses": {
+        "ok": 1178
+      },
+      "p50_ms": 14.58,
+      "p95_ms": 30.25,
+      "p99_ms": 56.58,
+      "max_ms": 305.09
+    },
+    "catalog": {
+      "requests": 3536,
+      "statuses": {
+        "ok": 3536
+      },
+      "p50_ms": 12.73,
+      "p95_ms": 20.16,
+      "p99_ms": 37.65,
+      "max_ms": 113.27
+    },
+    "detail": {
+      "requests": 1180,
+      "statuses": {
+        "ok": 1180
+      },
+      "p50_ms": 8.99,
+      "p95_ms": 13.89,
+      "p99_ms": 24.45,
+      "max_ms": 82.56
+    },
+    "order": {
+      "requests": 1178,
+      "statuses": {
+        "ok": 1178
+      },
+      "p50_ms": 17.12,
+      "p95_ms": 33.81,
+      "p99_ms": 92.82,
+      "max_ms": 218.68
+    },
+    "reads": {
+      "requests": 4716,
+      "statuses": {
+        "ok": 4716
+      },
+      "p50_ms": 12.06,
+      "p95_ms": 19.3,
+      "p99_ms": 32.17,
+      "max_ms": 113.27
+    },
+    "all": {
+      "requests": 7072,
+      "statuses": {
+        "ok": 7072
+      },
+      "p50_ms": 13.12,
+      "p95_ms": 24.33,
+      "p99_ms": 54.68,
+      "max_ms": 305.09
+    }
+  },
+  "http_5xx": 0,
+  "http_5xx_percent": 0.0
+}
