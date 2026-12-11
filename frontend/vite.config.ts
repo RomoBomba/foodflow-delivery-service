@@ -13,12 +13,14 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
+      '/api/order-events': { target: backend, ws: true, changeOrigin: false },
       '/api': { target: backend, changeOrigin: false },
     },
   },
   preview: {
     port: 4173,
     proxy: {
+      '/api/order-events': { target: backend, ws: true, changeOrigin: false },
       '/api': { target: backend, changeOrigin: false },
     },
   },

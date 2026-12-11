@@ -9,6 +9,7 @@ import { ErrorAlert, Field, Loading, OrderStatusBadge } from '../components/ui';
 import { formatDateTime, formatMoney, shortOrderNumber } from '../lib/format';
 import { useAsync, useDocumentTitle } from '../lib/hooks';
 import { useAuth } from '../state/auth';
+import { useOrderRefresh } from '../state/orderUpdates';
 
 function ProfileForm({ user }: { user: User }) {
   const id = useId();
@@ -70,6 +71,7 @@ export function AccountPage() {
   const toast = useToast();
   const cards = useAsync(paymentCardsApi.list, [user?.id]);
   const orders = useAsync(ordersApi.list, [user?.id]);
+  useOrderRefresh(orders.reload);
   const [addingCard, setAddingCard] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 

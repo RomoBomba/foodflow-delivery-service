@@ -8,10 +8,10 @@ import type { Order } from '../api/types';
 import { useToast } from '../components/toast';
 import { Alert, Empty, ErrorAlert, Loading, Modal, OrderStatusBadge } from '../components/ui';
 import { ORDER_FLOW, ORDER_STATUS_LABEL, countLabel, formatDateTime, formatMoney, formatTime, shortOrderNumber } from '../lib/format';
-import { useAsync, useDocumentTitle, usePolling, useSecondsSince } from '../lib/hooks';
+import { useAsync, useDocumentTitle, useSecondsSince } from '../lib/hooks';
 import { useDictionaries } from '../state/dictionaries';
 
-export const POLL_INTERVAL_MS = 15_000;
+import { useOrderRefresh, useOrderUpdates } from '../state/orderUpdates';
 
 export function OrdersPage() {
   useDocumentTitle('Мои заказы');
@@ -19,7 +19,7 @@ export function OrdersPage() {
   const location = useLocation();
   const created = Boolean((location.state as { created?: boolean } | null)?.created);
   const orders = useAsync(() => ordersApi.list(), []);
-  usePolling(() => void orders.reload(), POLL_INTERVAL_MS);
+  useOrderRefresh(orders.reload);
   const seconds = useSecondsSince(orders.loadedAt);
   const { kitchenName } = useDictionaries();
 
@@ -92,11 +92,13 @@ export function OrdersPage() {
 }
 
 export function RefreshInfo({ seconds, failed, onRefresh, loading, timer }: { timer?: ReactNode; seconds: number | null; failed: boolean; onRefresh: () => void; loading: boolean }) {
+  const { connected } = useOrderUpdates();
   return (
     <div className="order-updates">
       {timer}
       <div className="refresh" aria-live="polite">
-        <span className={`dot${failed ? ' off' : ''}`} aria-hidden="true" />
+        <span className={`dot${failed || !connected ? ' off' : ''}`} aria-hidden="true" />
+        <span>{connected && !failed ? 'В реальном времени' : 'Автообновление раз в 15 с'}</span>
         <span>{seconds === null ? 'Обновляем…' : `Обновлено ${seconds} с назад`}</span>
         <button type="button" className="btn sm" onClick={onRefresh} disabled={loading}>↻ Обновить</button>
       </div>

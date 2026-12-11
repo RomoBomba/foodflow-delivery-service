@@ -2,6 +2,7 @@ package com.foodflow.common;
 
 import com.foodflow.feedback.ReviewController;
 import com.foodflow.identity.AuthController;
+import com.foodflow.notification.OrderNotificationController;
 import com.foodflow.ordering.CartController;
 import com.foodflow.ordering.KitchenOrderController;
 import com.foodflow.ordering.OrderController;
@@ -19,6 +20,7 @@ import java.util.Map;
 
 @RestControllerAdvice(assignableTypes = {
         AuthController.class,
+        OrderNotificationController.class,
         PreferenceController.class,
         RecommendationController.class,
         CartController.class,

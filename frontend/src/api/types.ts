@@ -123,6 +123,29 @@ export type OrderStatus = 'CREATED' | 'PREPARING' | 'DELIVERING' | 'COMPLETED' |
 
 export type PaymentMethod = 'CASH_ON_DELIVERY' | 'ONLINE_TEST';
 
+export interface NotificationChannels {
+  email: boolean;
+  sms: boolean;
+  push: boolean;
+}
+
+export type NotificationKind = 'NEW_ORDER' | 'ACCEPTED' | 'DELIVERING' | 'COMPLETED' | 'CUSTOMER_CANCELLED' | 'KITCHEN_CANCELLED';
+
+export interface OrderNotification {
+  id: UUID;
+  orderId: UUID;
+  kind: NotificationKind;
+  refundedAmount: number | null;
+  simulatedChannels: NotificationChannels;
+  createdAt: string;
+  readAt: string | null;
+}
+
+export interface NotificationFeed {
+  items: OrderNotification[];
+  hasNext: boolean;
+}
+
 export interface PaymentCardInput {
   lastFour: string;
   expiry: string;

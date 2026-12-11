@@ -28,6 +28,8 @@ public class SecurityConfig {
                         ).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/order-events", "/api/notifications", "/api/notifications/**")
+                                .hasAnyRole("CLIENT", "KITCHEN")
                         .requestMatchers(HttpMethod.POST, "/api/orders/*/cancel").hasAnyRole("CLIENT", "KITCHEN")
                         .requestMatchers("/api/preferences", "/api/preferences/**",
                                 "/api/recommendations", "/api/recommendations/**",

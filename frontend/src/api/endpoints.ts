@@ -10,6 +10,8 @@ import type {
   KitchenDish,
   KitchenStatus,
   NamedRef,
+  NotificationChannels,
+  NotificationFeed,
   Order,
   OrderCreateRequest,
   OrderStatus,
@@ -37,6 +39,16 @@ export const authApi = {
   login: (email: string, password: string) =>
     api<void>('/api/auth/login', { method: 'POST', form: { email, password }, silent401: true }),
   logout: () => api<void>('/api/auth/logout', { method: 'POST', silent401: true }),
+};
+
+export const notificationsApi = {
+  feed: (page: number) => api<NotificationFeed>('/api/notifications', { query: { page } }),
+  unread: () => api<{ count: number }>('/api/notifications/unread'),
+  markRead: (notificationId: UUID) => api<void>('/api/notifications/' + id(notificationId) + '/read', { method: 'PUT' }),
+  markAllRead: () => api<void>('/api/notifications/read', { method: 'PUT' }),
+  settings: () => api<NotificationChannels>('/api/notifications/settings'),
+  saveSettings: (channels: NotificationChannels) =>
+    api<NotificationChannels>('/api/notifications/settings', { method: 'PUT', json: channels }),
 };
 
 export const dictionaryApi = {

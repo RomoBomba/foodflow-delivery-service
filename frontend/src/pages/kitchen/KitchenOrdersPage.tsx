@@ -1,13 +1,15 @@
 import { OrderStageTimer } from '../../components/OrderStageTimer';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { errorText, isApiError } from '../../api/client';
 import { kitchenApi } from '../../api/endpoints';
 import type { Kitchen, Order, OrderStatus } from '../../api/types';
 import { useToast } from '../../components/toast';
 import { Alert, ErrorAlert, Loading, OrderStatusBadge, ReasonModal } from '../../components/ui';
 import { countLabel, formatMoney, formatTime, plural, shortOrderNumber } from '../../lib/format';
-import { useAsync, useDocumentTitle, usePolling, useSecondsSince } from '../../lib/hooks';
-import { POLL_INTERVAL_MS, RefreshInfo } from '../OrdersPage';
+import { useAsync, useDocumentTitle, useSecondsSince } from '../../lib/hooks';
+import { useOrderRefresh } from '../../state/orderUpdates';
+import { RefreshInfo } from '../OrdersPage';
 
 /** Следующий шаг по таблице FR-16 и подпись кнопки. */
 const NEXT: Partial<Record<OrderStatus, { to: OrderStatus; label: string }>> = {
@@ -28,7 +30,12 @@ export function KitchenOrdersPage() {
   const toast = useToast();
   const orders = useAsync(() => kitchenApi.orders(), []);
   const kitchen = useAsync(() => kitchenApi.mine(), []);
-  usePolling(() => void orders.reload(), POLL_INTERVAL_MS);
+  useOrderRefresh(orders.reload);
+  const { hash } = useLocation();
+  const focusedOrder = orders.data?.find((order) => hash === '#order-' + order.id)?.id;
+  useEffect(() => {
+    if (focusedOrder) document.getElementById('order-' + focusedOrder)?.scrollIntoView({ block: 'center' });
+  }, [focusedOrder]);
   const seconds = useSecondsSince(orders.loadedAt);
   const [busy, setBusy] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<Order | null>(null);
@@ -104,7 +111,7 @@ export function KitchenOrdersPage() {
         {COLUMNS.map((column) => {
           let items = list.filter((o) => column.statuses.includes(o.status));
           const done = column.statuses.includes('COMPLETED');
-          if (done && !showAllDone) items = items.filter((o) => new Date(o.updatedAt).toDateString() === today);
+          if (done && !showAllDone) items = items.filter((o) => o.id === focusedOrder || new Date(o.updatedAt).toDateString() === today);
           // Новые — старые сверху (очередь); остальные — свежие сверху.
           if (column.statuses[0] === 'CREATED') items = [...items].reverse();
           return (
@@ -158,7 +165,7 @@ function OrderCard({ order, busy, onNext, onReject }: { order: Order; busy: bool
   const finished = order.status === 'COMPLETED' || order.status === 'CANCELLED';
   const settlement = order.payment?.settlement;
   return (
-    <article className={`oc${order.status === 'CREATED' ? ' new' : ''}`} aria-label={`Заказ ${shortOrderNumber(order.orderNumber)}`}>
+    <article id={'order-' + order.id} className={`oc${order.status === 'CREATED' ? ' new' : ''}`} aria-label={`Заказ ${shortOrderNumber(order.orderNumber)}`}>
       <div className="row between top">
         <b>{formatTime(order.createdAt)} · № {shortOrderNumber(order.orderNumber)}</b>
         {finished ? <OrderStatusBadge status={order.status} /> : <span className="strong num">{formatMoney(order.totalPrice)}</span>}

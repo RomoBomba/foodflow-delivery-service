@@ -5,6 +5,7 @@ import { Empty } from './components/ui';
 import { CatalogPage } from './pages/CatalogPage';
 import { DishPage } from './pages/DishPage';
 import { CartPage } from './pages/CartPage';
+import { NotificationsPage } from './pages/NotificationsPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { ReviewPage } from './pages/ReviewPage';
 import { PreferencesPage } from './pages/PreferencesPage';
@@ -31,6 +32,7 @@ export function App() {
         <Route path="orders" element={<RequireRole roles={['CLIENT']}><OrdersPage /></RequireRole>} />
         <Route path="orders/:orderId" element={<RequireRole roles={['CLIENT']}><OrdersPage /></RequireRole>} />
         <Route path="orders/:orderId/review" element={<RequireRole roles={['CLIENT']}><ReviewPage /></RequireRole>} />
+        <Route path="notifications" element={<RequireRole roles={['CLIENT', 'KITCHEN']}><NotificationsPage /></RequireRole>} />
         <Route path="account" element={<RequireRole roles={['CLIENT']}><AccountPage /></RequireRole>} />
         <Route path="preferences" element={<RequireRole roles={['CLIENT']}><PreferencesPage /></RequireRole>} />
         <Route path="kitchen/apply" element={<RequireRole roles={['CLIENT', 'KITCHEN']}><KitchenApplyPage /></RequireRole>} />

@@ -287,6 +287,14 @@ button.chip { cursor: pointer; }
 .payment-method { border: 0; margin: 0; padding: 0; min-width: 0; }
 .payment-method.mt-12 { margin-top: 12px; }
 .account-layout { align-items: stretch; }
+.notification-journal-head { margin-bottom: 12px; }
+.notification-journal-head h2 { font-size: 18px; margin: 0; }
+.notification-list { list-style: none; margin: 0; padding: 0; }
+.notification-item { padding: 14px 0; border-top: 1px solid var(--line); }
+.notification-item > .row + p { margin-bottom: 0; }
+.topbar .menu-toggle { position: relative; }
+.menu-unread { position: absolute; top: -8px; right: -6px; }
+.oc:target { outline: 2px solid var(--accent); outline-offset: 2px; }
 .account-email { overflow-wrap: anywhere; }
 .account-list { list-style: none; margin: 12px 0 0; padding: 0; }
 .account-list li { padding: 10px 0; border-top: 1px solid var(--line); }

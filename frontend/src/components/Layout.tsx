@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../state/auth';
+import { useOrderUpdates } from '../state/orderUpdates';
 import { useCart } from '../state/cart';
 import { countLabel, formatMoney } from '../lib/format';
 import { useToast } from './toast';
@@ -14,13 +15,15 @@ interface NavItem {
 
 export function Layout() {
   const { user, logout } = useAuth();
+  const { unreadCount } = useOrderUpdates();
+  const unreadLabel = unreadCount > 99 ? '99+' : String(unreadCount);
   const { cart, enabled: cartEnabled, portions } = useCart();
   const [open, setOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
   const toast = useToast();
 
-  useEffect(() => setOpen(false), [location.pathname]);
+  useEffect(() => setOpen(false), [user?.id, user?.role]);
 
   const client = user?.role === 'CLIENT' ? user : null;
   let nav: NavItem[] = [{ to: '/', label: 'Каталог', end: true }];
@@ -30,6 +33,7 @@ export function Layout() {
       ...nav,
       { to: '/account', label: profileName || client.email, end: true },
       { to: '/orders', label: 'Мои заказы' },
+      { to: '/notifications', label: 'Уведомления' },
       { to: '/preferences', label: 'Предпочтения' },
       { to: '/kitchen/apply', label: 'Открыть свою кухню' },
     ];
@@ -37,6 +41,7 @@ export function Layout() {
     nav = [
       { to: '/kitchen', label: 'Заказы', end: true },
       { to: '/kitchen/menu', label: 'Меню и остатки' },
+      { to: '/notifications', label: 'Уведомления' },
       { to: '/kitchen/reviews', label: 'Отзывы' },
       { to: '/kitchen/profile', label: 'Профиль кухни' },
       { to: '/', label: 'Каталог', end: true },
@@ -61,8 +66,9 @@ export function Layout() {
   const navigation = (
     <nav className="nav" id="main-nav" aria-label="Основное меню">
       {nav.map((item) => (
-        <NavLink key={item.to} to={item.to} end={item.end} onClick={() => setOpen(false)}>
+        <NavLink key={item.to} to={item.to} end={item.end}>
           {item.label}
+          {item.to === '/notifications' && unreadCount > 0 && <span className="badge">{unreadLabel}</span>}
         </NavLink>
       ))}
       {user && !client && (
@@ -82,6 +88,7 @@ export function Layout() {
       onClick={() => setOpen((value) => !value)}
     >
       {open ? 'Закрыть' : 'Меню'}
+      {!open && unreadCount > 0 && <span className="badge menu-unread" aria-label={'Непрочитанные уведомления: ' + unreadLabel}>{unreadLabel}</span>}
     </button>
   );
 
@@ -103,7 +110,7 @@ export function Layout() {
           {client ? (
             <>
               {menuToggle}
-              <NavLink className="btn sm account-link" to="/account" end onClick={() => setOpen(false)}>
+              <NavLink className="btn sm account-link" to="/account" end>
                 Кабинет
               </NavLink>
             </>

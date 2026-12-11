@@ -7,6 +7,10 @@ import com.foodflow.catalog.kitchen.Kitchen;
 import com.foodflow.catalog.kitchen.KitchenStatus;
 import com.foodflow.common.ApiException;
 import com.foodflow.identity.IdentityQueryService;
+import com.foodflow.notification.NotificationSignal;
+import com.foodflow.notification.OrderNotificationService;
+import com.foodflow.notification.OrderNotificationService.Kind;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +25,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -36,6 +41,8 @@ public class OrderService {
     private final CatalogQueryService catalog;
     private final CatalogStockService stock;
     private final IdentityQueryService identityQueryService;
+    private final OrderNotificationService notifications;
+    private final ApplicationEventPublisher events;
 
     public OrderService(
             ReservationService reservations,
@@ -47,7 +54,9 @@ public class OrderService {
             CartItemRepository cartItemRepository,
             CatalogQueryService catalog,
             CatalogStockService stock,
-            IdentityQueryService identityQueryService
+            IdentityQueryService identityQueryService,
+            OrderNotificationService notifications,
+            ApplicationEventPublisher events
     ) {
         this.reservations = reservations;
         this.paymentCards = paymentCards;
@@ -59,6 +68,8 @@ public class OrderService {
         this.catalog = catalog;
         this.stock = stock;
         this.identityQueryService = identityQueryService;
+        this.notifications = notifications;
+        this.events = events;
     }
 
     @Transactional
@@ -142,7 +153,9 @@ public class OrderService {
             ));
             reservations.create(savedItem);
         }
-        historyRepository.save(new OrderStatusHistory(order.getId(), null, OrderStatus.CREATED, customerId, null));
+        OrderStatusHistory created = historyRepository.saveAndFlush(
+                new OrderStatusHistory(order.getId(), null, OrderStatus.CREATED, customerId, null));
+        notifyChange(order, created, kitchen.getOwnerId(), Kind.NEW_ORDER);
         cartItemRepository.deleteByCartId(cart.getId());
         cart.setKitchenId(null);
         cart.touch();
@@ -186,7 +199,10 @@ public class OrderService {
         order.changeStatus(OrderStatus.CANCELLED, "Отменено клиентом");
         orderRepository.flush(); // @Version guards the update before releasing the reservation.
         reservations.release(order.getId());
-        historyRepository.save(new OrderStatusHistory(order.getId(), oldStatus, OrderStatus.CANCELLED, customerId, "Отменено клиентом"));
+        OrderStatusHistory cancelled = historyRepository.saveAndFlush(
+                new OrderStatusHistory(order.getId(), oldStatus, OrderStatus.CANCELLED, customerId, "Отменено клиентом"));
+        UUID ownerId = catalog.findKitchen(order.getKitchenId()).orElseThrow().getOwnerId();
+        notifyChange(order, cancelled, ownerId, Kind.CUSTOMER_CANCELLED);
         return toResponse(order);
     }
 
@@ -215,8 +231,29 @@ public class OrderService {
         orderRepository.flush();
         if (to == OrderStatus.CANCELLED) reservations.release(order.getId());
         if (to == OrderStatus.COMPLETED) reservations.consume(order.getId());
-        historyRepository.save(new OrderStatusHistory(order.getId(), from, to, ownerId, reason));
+        OrderStatusHistory change = historyRepository.saveAndFlush(new OrderStatusHistory(order.getId(), from, to, ownerId, reason));
+        Kind kind = switch (to) {
+            case PREPARING -> Kind.ACCEPTED;
+            case DELIVERING -> Kind.DELIVERING;
+            case COMPLETED -> Kind.COMPLETED;
+            case CANCELLED -> Kind.KITCHEN_CANCELLED;
+            case CREATED -> throw new IllegalStateException("Orders cannot transition to CREATED");
+        };
+        notifyChange(order, change, ownerId, kind);
         return toResponse(order, true);
+    }
+
+    private void notifyChange(CustomerOrder order, OrderStatusHistory history, UUID ownerId, Kind kind) {
+        UUID customerId = order.getCustomerId();
+        if (kind == Kind.NEW_ORDER || kind == Kind.CUSTOMER_CANCELLED) {
+            notifications.record(history.getId(), ownerId, kind, null, history.getCreatedAt());
+        }
+        if (kind != Kind.NEW_ORDER) {
+            OrderPayment payment = order.getPayment();
+            BigDecimal refund = payment != null && payment.refundedAt() != null ? payment.amount() : null;
+            notifications.record(history.getId(), customerId, kind, refund, history.getCreatedAt());
+        }
+        events.publishEvent(new NotificationSignal(Set.copyOf(List.of(customerId, ownerId))));
     }
 
     private void ensureVersion(CustomerOrder order, long expectedVersion) {

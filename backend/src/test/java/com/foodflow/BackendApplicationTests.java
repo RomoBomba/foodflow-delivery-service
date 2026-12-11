@@ -193,7 +193,7 @@ class BackendApplicationTests {
     @Test
     void cleanDatabaseMigratesAndValidatesSchema() {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class))
-                .isEqualTo(15);
+                .isEqualTo(16);
         assertThat(count("categories")).isPositive();
         assertThat(count("ingredients")).isPositive();
     }
@@ -415,6 +415,102 @@ class BackendApplicationTests {
         assertThat(count("order_payments")).isOne();
         assertThat(stock()).isEqualTo(10);
         assertThat(reservationStatus(order)).isEqualTo("RELEASED");
+        mvc.perform(get("/api/notifications").with(user(CLIENT).roles("CLIENT")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].kind").value(role.equals("CLIENT") ? "CUSTOMER_CANCELLED" : "KITCHEN_CANCELLED"))
+                .andExpect(jsonPath("$.items[0].refundedAmount").value(100.00));
+        mvc.perform(get("/api/notifications").with(user(OWNER).roles("KITCHEN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(role.equals("CLIENT") ? 2 : 1));
+    }
+
+    @Test
+    void notificationsArePrivateAndKeepSimulatedChannelSettingsFromTheEvent() throws Exception {
+        var client = user(CLIENT).roles("CLIENT");
+        var kitchen = user(OWNER).roles("KITCHEN");
+        var other = user(OTHER).roles("CLIENT");
+        String url = "/api/notifications";
+        mvc.perform(get(url)).andExpect(status().isUnauthorized());
+        mvc.perform(get(url).with(user(ADMIN).roles("ADMIN"))).andExpect(status().isForbidden());
+        mvc.perform(get(url + "/settings").with(kitchen))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.email").value(false));
+        mvc.perform(put(url + "/settings").with(kitchen).with(csrf())
+                        .contentType("application/json").content("{\"email\":true,\"sms\":false,\"push\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.email").value(true));
+        mvc.perform(put(url + "/settings").with(client).with(csrf())
+                        .contentType("application/json").content("{\"email\":true}"))
+                .andExpect(status().isBadRequest());
+
+        var order = checkout(CLIENT, "notifications-first");
+        assertThat(create(CLIENT, "notifications-first", request(dishId)).id()).isEqualTo(order.id());
+        assertThat(count("order_notifications")).isOne();
+
+        mvc.perform(put(url + "/settings").with(kitchen).with(csrf())
+                        .contentType("application/json").content("{\"email\":false,\"sms\":true,\"push\":false}"))
+                .andExpect(status().isOk());
+        mvc.perform(get(url).with(kitchen)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].orderId").value(order.id().toString()))
+                .andExpect(jsonPath("$.items[0].kind").value("NEW_ORDER"))
+                .andExpect(jsonPath("$.items[0].simulatedChannels.email").value(true))
+                .andExpect(jsonPath("$.items[0].simulatedChannels.sms").value(false))
+                .andExpect(jsonPath("$.items[0].simulatedChannels.push").value(true));
+        mvc.perform(get(url).with(other)).andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
+
+        UUID notification = jdbc.queryForObject("SELECT id FROM order_notifications", UUID.class);
+        String markRead = url + "/" + notification + "/read";
+        mvc.perform(put(markRead).with(other).with(csrf())).andExpect(status().isNotFound());
+        mvc.perform(put(markRead).with(kitchen)).andExpect(status().isForbidden());
+        mvc.perform(get(url + "/unread").with(kitchen)).andExpect(jsonPath("$.count").value(1));
+        mvc.perform(put(markRead).with(kitchen).with(csrf())).andExpect(status().isNoContent());
+        var firstReadAt = jdbc.queryForObject("SELECT read_at::text FROM order_notifications", String.class);
+        assertThat(firstReadAt).isNotNull();
+        mvc.perform(put(markRead).with(kitchen).with(csrf())).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT read_at::text FROM order_notifications", String.class)).isEqualTo(firstReadAt);
+        mvc.perform(get(url + "/unread").with(kitchen)).andExpect(jsonPath("$.count").value(0));
+
+        complete(order);
+        mvc.perform(get(url).with(client)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].kind").value(org.hamcrest.Matchers.contains("COMPLETED", "DELIVERING", "ACCEPTED")));
+        mvc.perform(get(url).with(kitchen)).andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1));
+    }
+
+    @Test
+    void markAllReadIncludesOtherPagesAndOnlyTheCurrentUsersNotifications() throws Exception {
+        for (int i = 0; i < 9; i++) {
+            complete(checkout(CLIENT, "notifications-bulk-" + i));
+        }
+        complete(checkout(OTHER, "notifications-bulk-other"));
+        var client = user(CLIENT).roles("CLIENT");
+        String base = "/api/notifications";
+
+        mvc.perform(get(base + "/unread").with(client)).andExpect(jsonPath("$.count").value(27));
+        mvc.perform(get(base).param("page", "1").with(client)).andExpect(jsonPath("$.items.length()").value(2));
+        mvc.perform(put(base + "/read").with(client)).andExpect(status().isForbidden());
+
+        mvc.perform(put(base + "/read").with(client).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(put(base + "/read").with(client).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(base + "/unread").with(client)).andExpect(jsonPath("$.count").value(0));
+        mvc.perform(get(base).param("page", "1").with(client))
+                .andExpect(jsonPath("$.items[0].readAt").isNotEmpty())
+                .andExpect(jsonPath("$.items[1].readAt").isNotEmpty());
+        mvc.perform(get(base + "/unread").with(user(OTHER).roles("CLIENT")))
+                .andExpect(jsonPath("$.count").value(3));
+        mvc.perform(get(base + "/unread").with(user(OWNER).roles("KITCHEN")))
+                .andExpect(jsonPath("$.count").value(10));
+    }
+
+    @Test
+    void notificationsRollBackWithTheOrderEvenAfterWritingTheirRows() {
+        carts.add(CLIENT, new CartItemRequest(dishId, 1, false));
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            create(CLIENT, "notification-rollback", request(dishId));
+            assertThat(count("order_notifications")).isOne();
+            status.setRollbackOnly();
+        });
+
+        assertThat(count("orders")).isZero();
+        assertThat(count("order_notifications")).isZero();
+        assertThat(stock()).isEqualTo(10);
+        assertThat(carts.get(CLIENT).items()).hasSize(1);
     }
 
     @ParameterizedTest

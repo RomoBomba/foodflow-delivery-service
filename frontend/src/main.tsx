@@ -5,6 +5,7 @@ import { App } from './App';
 import { AuthProvider } from './state/auth';
 import { CartProvider } from './state/cart';
 import { DictionariesProvider } from './state/dictionaries';
+import { OrderUpdatesProvider } from './state/orderUpdates';
 import { ToastProvider } from './components/toast';
 import './styles.css';
 
@@ -15,7 +16,9 @@ createRoot(document.getElementById('root')!).render(
         <AuthProvider>
           <DictionariesProvider>
             <CartProvider>
-              <App />
+              <OrderUpdatesProvider>
+                <App />
+              </OrderUpdatesProvider>
             </CartProvider>
           </DictionariesProvider>
         </AuthProvider>
