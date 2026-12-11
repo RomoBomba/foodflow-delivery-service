@@ -111,7 +111,7 @@ export function ReviewPage() {
             const nameId = `item-${item.id}`;
             return (
               <div className="review-item" key={item.id} role="group" aria-labelledby={nameId}>
-                <DishPhoto url={null} name={item.dishName} />
+                <DishPhoto url={item.photoUrl ?? null} name={item.dishName} />
                 <div>
                   <div className="row between wrap">
                     <h2 id={nameId} style={{ fontSize: 17 }}>{item.dishName}</h2>

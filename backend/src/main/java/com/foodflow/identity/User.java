@@ -32,6 +32,12 @@ public class User {
     @Column(name = "last_name", length = 80)
     private String lastName;
 
+    @Column(name = "delivery_address", length = 500)
+    private String deliveryAddress;
+
+    @Column(name = "delivery_phone", length = 25)
+    private String deliveryPhone;
+
     protected User() {
     }
 
@@ -69,6 +75,19 @@ public class User {
     void updateProfile(String firstName, String lastName) {
         this.firstName = firstName;
         this.lastName = lastName;
+    }
+
+    public String getDeliveryAddress() {
+        return deliveryAddress;
+    }
+
+    public String getDeliveryPhone() {
+        return deliveryPhone;
+    }
+
+    void updateDeliveryProfile(String deliveryAddress, String phone) {
+        this.deliveryAddress = deliveryAddress;
+        this.deliveryPhone = phone;
     }
 
     void grantKitchenRole() {

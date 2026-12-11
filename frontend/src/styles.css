@@ -129,9 +129,14 @@ main.page { padding: 28px 32px 48px; max-width: 1440px; margin: 0 auto; }
 .meal-plan-totals span { color: var(--muted); }
 .meal-plan-totals b { color: var(--text); margin-left: 4px; white-space: nowrap; }
 .meal-plan-days { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.meal-plan-day { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.meal-plan-day > h2 { margin: 0; overflow-wrap: anywhere; }
-.meal-plan-day-actions { margin-top: auto; padding-top: 8px; }
+.meal-plan-day { min-width: 0; }
+.meal-plan-day > h2 { margin: 0 0 12px; }
+.meal-plan-slot { display: grid; align-content: start; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
+.meal-plan-slot h3 { margin: 0; }
+.meal-plan-slot .btn { justify-self: start; }
+.meal-plan-slot-dish { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: start; gap: 10px; }
+.meal-plan-slot .meal-plan-photo { height: 55px; border-radius: 8px; }
+.checkout-profile-link { margin: 0 0 12px; }
 .meal-plan-kitchen, .meal-plan-option { padding: 12px 0; }
 .meal-plan-kitchen + .meal-plan-kitchen, .meal-plan-option + .meal-plan-option { border-top: 1px solid var(--line); }
 @media (max-width: 720px) {

@@ -18,13 +18,13 @@ afterEach(() => vi.unstubAllGlobals());
 it('передаёт бюджет и порядок блюд при подборе и замене', async () => {
   const plan = {
     budget: 1200.5,
-    items: ['dish-1', 'dish-2', 'dish-1'].map((id) => ({ dish: { id } })),
+    slots: [{ item: { dish: { id: 'dish-1' } } }, { item: null }, { item: { dish: { id: 'dish-2' } } }],
   } as MealPlan;
   await mealPlanApi.generate(plan.budget);
   await mealPlanApi.alternatives(plan, 2);
   expect(bodies).toEqual([
     { budget: 1200.5 },
-    { budget: 1200.5, day: 2, dishIds: ['dish-1', 'dish-2', 'dish-1'] },
+    { budget: 1200.5, slot: 2, dishIds: ['dish-1', null, 'dish-2'] },
   ]);
 });
 

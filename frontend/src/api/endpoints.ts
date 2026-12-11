@@ -37,6 +37,8 @@ export const authApi = {
   me: () => api<User>('/api/auth/me', { silent401: true }),
   updateProfile: (firstName: string, lastName: string) =>
     api<User>('/api/auth/me/profile', { method: 'PUT', json: { firstName, lastName } }),
+  updateDelivery: (deliveryAddress: string, phone: string) =>
+    api<User>('/api/auth/me/delivery', { method: 'PUT', json: { deliveryAddress, phone } }),
   register: (email: string, password: string) =>
     api<User>('/api/auth/register', { method: 'POST', json: { email, password } }),
   // Вход принимает form-urlencoded (Spring Security formLogin).
@@ -79,10 +81,10 @@ export const preferencesApi = {
 export const mealPlanApi = {
   generate: (budget: number) =>
     api<MealPlan>('/api/recommendations/meal-plan', { method: 'POST', json: { budget } }),
-  alternatives: (plan: MealPlan, day: number) =>
+  alternatives: (plan: MealPlan, slot: number) =>
     api<MealPlan[]>('/api/recommendations/meal-plan/alternatives', {
       method: 'POST',
-      json: { budget: plan.budget, dishIds: plan.items.map(({ dish }) => dish.id), day },
+      json: { budget: plan.budget, dishIds: plan.slots.map(({ item }) => item?.dish.id ?? null), slot },
     }),
 };
 

@@ -13,6 +13,7 @@ interface AuthContextValue {
   register: (email: string, password: string) => Promise<User>;
   logout: () => Promise<void>;
   updateProfile: (firstName: string, lastName: string) => Promise<User>;
+  updateDelivery: (deliveryAddress: string, phone: string) => Promise<User>;
   refresh: () => Promise<User | null>;
 }
 
@@ -85,13 +86,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const updateProfile = useCallback(async (firstName: string, lastName: string) => {
     const updated = await authApi.updateProfile(firstName, lastName);
-    setUser((current) => current?.id === updated.id ? updated : current);
+    setUser((current) => current?.id === updated.id
+      ? { ...current, firstName: updated.firstName, lastName: updated.lastName }
+      : current);
+    return updated;
+  }, []);
+
+  const updateDelivery = useCallback(async (deliveryAddress: string, phone: string) => {
+    const updated = await authApi.updateDelivery(deliveryAddress, phone);
+    setUser((current) => current?.id === updated.id
+      ? { ...current, deliveryAddress: updated.deliveryAddress, phone: updated.phone }
+      : current);
     return updated;
   }, []);
 
   const value = useMemo(
-    () => ({ user, checking, expired, login, register, logout, updateProfile, refresh }),
-    [user, checking, expired, login, register, logout, updateProfile, refresh],
+    () => ({ user, checking, expired, login, register, logout, updateProfile, updateDelivery, refresh }),
+    [user, checking, expired, login, register, logout, updateProfile, updateDelivery, refresh],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

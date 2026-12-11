@@ -39,6 +39,11 @@ public class CatalogQueryService {
         return dishes.findAllById(dishIds).stream()
                 .collect(Collectors.toMap(Dish::getId, dish -> dish.getCategory().getId()));
     }
+    public Map<UUID, String> photoUrlsByDish(Set<UUID> dishIds) {
+        return dishes.findAllById(dishIds).stream()
+                .filter(dish -> dish.getPhotoUrl() != null)
+                .collect(Collectors.toMap(Dish::getId, Dish::getPhotoUrl));
+    }
     public Optional<Kitchen> findKitchen(UUID id) { return kitchens.findById(id); }
     public Optional<Kitchen> findOwnedKitchen(UUID ownerId) { return kitchens.findByOwnerId(ownerId); }
     public List<Kitchen> kitchens() { return kitchens.findAll(); }

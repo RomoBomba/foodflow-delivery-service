@@ -1,0 +1,353 @@
+{
+  "client": {
+    "email": "client@foodflow.demo.test",
+    "firstName": "Анна",
+    "lastName": "Морозова",
+    "deliveryAddress": "Санкт-Петербург, улица Рубинштейна, 15",
+    "phone": "+7 (999) 100-20-30",
+    "favoriteCategories": [
+      "Супы",
+      "Горячие блюда"
+    ],
+    "favoriteIngredients": [
+      "Молоко"
+    ],
+    "excludedIngredients": [
+      "Томаты"
+    ]
+  },
+  "kitchens": [
+    {
+      "email": "teply-stol@foodflow.demo.test",
+      "name": "Тёплый стол",
+      "description": "Домашние обеды, супы и горячие блюда. Меню для спокойного семейного ужина.",
+      "contacts": "teply-stol@foodflow.demo.test",
+      "deliveryArea": "Центральный район Санкт-Петербурга",
+      "pickupAddress": "Санкт-Петербург, улица Марата, 12",
+      "dishes": [
+        {
+          "name": "Тыквенный суп-пюре",
+          "description": "Запечённая тыква и морковь со сливками и тыквенными семечками.",
+          "category": "Супы",
+          "ingredients": [
+            "Морковь",
+            "Молоко",
+            "Тыква",
+            "Сливки",
+            "Семена тыквы"
+          ],
+          "price": 290,
+          "weight": 300,
+          "kcal": 236,
+          "stock": 24,
+          "photoFile": "pumpkin-soup.webp"
+        },
+        {
+          "name": "Куриные котлеты с пюре",
+          "description": "Две рубленые куриные котлеты с картофельным пюре и зеленью.",
+          "category": "Горячие блюда",
+          "ingredients": [
+            "Курица",
+            "Картофель",
+            "Яйца",
+            "Молоко",
+            "Укроп"
+          ],
+          "price": 450,
+          "weight": 360,
+          "kcal": 520,
+          "stock": 24,
+          "photoFile": "chicken-cutlets.webp"
+        },
+        {
+          "name": "Сырники со сметаной",
+          "description": "Три творожных сырника с густой сметаной и ягодами.",
+          "category": "Десерты",
+          "ingredients": [
+            "Молоко",
+            "Яйца",
+            "Пшеница",
+            "Творог",
+            "Сметана",
+            "Черника"
+          ],
+          "price": 320,
+          "weight": 230,
+          "kcal": 390,
+          "stock": 24,
+          "photoFile": "syrniki.webp"
+        },
+        {
+          "name": "Грибной крем-суп",
+          "description": "Шампиньоны, картофель, сливки, обжаренные грибы и тимьян.",
+          "category": "Супы",
+          "ingredients": [
+            "Картофель",
+            "Молоко",
+            "Шампиньоны",
+            "Сливки",
+            "Тимьян"
+          ],
+          "price": 310,
+          "weight": 300,
+          "kcal": 260,
+          "stock": 24,
+          "photoFile": "mushroom-soup.webp"
+        },
+        {
+          "name": "Овсяная каша с яблоками",
+          "description": "Овсяные хлопья на молоке, свежие яблоки и щепотка корицы.",
+          "category": "Завтраки",
+          "ingredients": [
+            "Овсяные хлопья",
+            "Молоко",
+            "Яблоки",
+            "Корица"
+          ],
+          "price": 190,
+          "weight": 290,
+          "kcal": 286,
+          "stock": 24,
+          "photoFile": "oatmeal.webp"
+        },
+        {
+          "name": "Омлет со шпинатом и сыром",
+          "description": "Нежный омлет со шпинатом и твёрдым сыром.",
+          "category": "Завтраки",
+          "ingredients": [
+            "Яйца",
+            "Шпинат",
+            "Молоко",
+            "Твёрдый сыр"
+          ],
+          "price": 260,
+          "weight": 230,
+          "kcal": 352,
+          "stock": 24,
+          "photoFile": "spinach-omelette.webp"
+        },
+        {
+          "name": "Гречка с тушёной говядиной",
+          "description": "Гречка с кусочками тушёной говядины, луком и морковью.",
+          "category": "Горячие блюда",
+          "ingredients": [
+            "Гречка",
+            "Говядина",
+            "Лук",
+            "Морковь"
+          ],
+          "price": 420,
+          "weight": 350,
+          "kcal": 490,
+          "stock": 20,
+          "photoFile": "beef-buckwheat.webp"
+        }
+      ]
+    },
+    {
+      "email": "green-kitchen@foodflow.demo.test",
+      "name": "Зелёная кухня",
+      "description": "Овощные боулы, наваристые супы и запечённая рыба.",
+      "contacts": "green-kitchen@foodflow.demo.test",
+      "deliveryArea": "Адмиралтейский район Санкт-Петербурга",
+      "pickupAddress": "Санкт-Петербург, Гороховая улица, 36",
+      "dishes": [
+        {
+          "name": "Боул с курицей и овощами",
+          "description": "Куриное филе, рис, огурец, томаты и морковь с лимонной заправкой.",
+          "category": "Салаты",
+          "ingredients": [
+            "Курица",
+            "Рис",
+            "Томаты",
+            "Морковь",
+            "Огурцы",
+            "Лимон"
+          ],
+          "price": 480,
+          "weight": 340,
+          "kcal": 480,
+          "stock": 20,
+          "photoFile": "chicken-bowl.webp"
+        },
+        {
+          "name": "Чечевичный суп с томатами",
+          "description": "Густой суп из красной чечевицы с томатами, морковью и петрушкой.",
+          "category": "Супы",
+          "ingredients": [
+            "Томаты",
+            "Морковь",
+            "Чечевица",
+            "Петрушка"
+          ],
+          "price": 330,
+          "weight": 310,
+          "kcal": 285,
+          "stock": 20,
+          "photoFile": "lentil-soup.webp"
+        },
+        {
+          "name": "Треска с запечёнными овощами",
+          "description": "Филе трески с картофелем, томатами и морковью, запечёнными с лимоном.",
+          "category": "Горячие блюда",
+          "ingredients": [
+            "Картофель",
+            "Томаты",
+            "Морковь",
+            "Треска",
+            "Лимон"
+          ],
+          "price": 560,
+          "weight": 350,
+          "kcal": 420,
+          "stock": 18,
+          "photoFile": "baked-fish.webp"
+        },
+        {
+          "name": "Сёмга с киноа и брокколи",
+          "description": "Запечённое филе сёмги, киноа, брокколи и лимон.",
+          "category": "Горячие блюда",
+          "ingredients": [
+            "Сёмга",
+            "Киноа",
+            "Брокколи",
+            "Лимон"
+          ],
+          "price": 590,
+          "weight": 340,
+          "kcal": 515,
+          "stock": 18,
+          "photoFile": "salmon-quinoa.webp"
+        },
+        {
+          "name": "Греческий салат с фетой",
+          "description": "Томаты, огурцы, красный лук, оливки и фета.",
+          "category": "Салаты",
+          "ingredients": [
+            "Томаты",
+            "Огурцы",
+            "Лук",
+            "Оливки",
+            "Фета",
+            "Молоко"
+          ],
+          "price": 350,
+          "weight": 280,
+          "kcal": 280,
+          "stock": 22,
+          "photoFile": "greek-salad.webp"
+        },
+        {
+          "name": "Йогурт с гранолой и ягодами",
+          "description": "Натуральный йогурт с овсяной гранолой, клубникой и черникой.",
+          "category": "Завтраки",
+          "ingredients": [
+            "Йогурт",
+            "Молоко",
+            "Гранола",
+            "Овсяные хлопья",
+            "Клубника",
+            "Черника"
+          ],
+          "price": 250,
+          "weight": 230,
+          "kcal": 335,
+          "stock": 20,
+          "photoFile": "granola-yogurt.webp"
+        }
+      ]
+    },
+    {
+      "email": "corner-bakery@foodflow.demo.test",
+      "name": "Пекарня на углу",
+      "description": "Небольшая пекарня с домашними пирогами и тёплой выпечкой.",
+      "contacts": "corner-bakery@foodflow.demo.test",
+      "deliveryArea": "Петроградский район Санкт-Петербурга",
+      "pickupAddress": "Санкт-Петербург, Большой проспект Петроградской стороны, 29",
+      "dishes": [
+        {
+          "name": "Булочка с корицей",
+          "description": "Мягкая дрожжевая булочка с корицей и тонкой сахарной глазурью.",
+          "category": "Десерты",
+          "ingredients": [
+            "Пшеница",
+            "Яйца",
+            "Молоко",
+            "Корица",
+            "Сливочное масло"
+          ],
+          "price": 220,
+          "weight": 130,
+          "kcal": 410,
+          "stock": 20,
+          "photoFile": "cinnamon-roll.webp"
+        },
+        {
+          "name": "Яблочная шарлотка",
+          "description": "Порция бисквитного пирога с яблоками и лёгкой сахарной пудрой.",
+          "category": "Десерты",
+          "ingredients": [
+            "Пшеница",
+            "Яйца",
+            "Яблоки"
+          ],
+          "price": 260,
+          "weight": 160,
+          "kcal": 328,
+          "stock": 18,
+          "photoFile": "apple-charlotte.webp"
+        },
+        {
+          "name": "Тост с авокадо и яйцом",
+          "description": "Пшеничный тост с авокадо, яйцом и лимонным соком.",
+          "category": "Завтраки",
+          "ingredients": [
+            "Пшеница",
+            "Авокадо",
+            "Яйца",
+            "Лимон"
+          ],
+          "price": 330,
+          "weight": 235,
+          "kcal": 396,
+          "stock": 18,
+          "photoFile": "avocado-toast.webp"
+        },
+        {
+          "name": "Овощной киш с сыром",
+          "description": "Кусок открытого пирога с брокколи, сладким перцем и сыром.",
+          "category": "Выпечка",
+          "ingredients": [
+            "Пшеница",
+            "Яйца",
+            "Молоко",
+            "Твёрдый сыр",
+            "Брокколи",
+            "Болгарский перец"
+          ],
+          "price": 310,
+          "weight": 225,
+          "kcal": 420,
+          "stock": 18,
+          "photoFile": "vegetable-quiche.webp"
+        },
+        {
+          "name": "Блинчики с творогом",
+          "description": "Два тонких блинчика с начинкой из творога.",
+          "category": "Завтраки",
+          "ingredients": [
+            "Пшеница",
+            "Яйца",
+            "Молоко",
+            "Творог"
+          ],
+          "price": 280,
+          "weight": 245,
+          "kcal": 390,
+          "stock": 19,
+          "photoFile": "cottage-pancakes.webp"
+        }
+      ]
+    }
+  ]
+}

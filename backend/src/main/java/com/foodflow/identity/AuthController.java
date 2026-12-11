@@ -38,4 +38,9 @@ public class AuthController {
     public UserResponse updateProfile(Authentication authentication, @Valid @RequestBody ProfileUpdateRequest request) {
         return identity.updateProfile(authentication.getName(), request);
     }
+
+    @PutMapping("/me/delivery")
+    public UserResponse updateDelivery(Authentication authentication, @Valid @RequestBody DeliveryProfileRequest request) {
+        return identity.updateDeliveryProfile(authentication.getName(), request);
+    }
 }

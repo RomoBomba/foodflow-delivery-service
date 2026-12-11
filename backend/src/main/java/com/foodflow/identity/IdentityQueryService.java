@@ -1,11 +1,13 @@
 package com.foodflow.identity;
 
 import com.foodflow.common.ApiException;
+import com.foodflow.common.ContactValidation;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -35,14 +37,32 @@ public class IdentityQueryService {
 
     @Transactional
     public UserResponse updateProfile(String email, ProfileUpdateRequest request) {
+        User user = lockClientProfile(email);
+        user.updateProfile(request.firstName(), request.lastName());
+        return UserResponse.from(user);
+    }
+
+    @Transactional
+    public UserResponse updateDeliveryProfile(String email, DeliveryProfileRequest request) {
+        User user = lockClientProfile(email);
+        if (request.phone() != null) {
+            String phoneError = ContactValidation.phoneError(request.phone());
+            if (phoneError != null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Проверьте телефон",
+                        Map.of("fields", Map.of("phone", phoneError)));
+            }
+        }
+        user.updateDeliveryProfile(request.deliveryAddress(), request.phone());
+        return UserResponse.from(user);
+    }
+
+    private User lockClientProfile(String email) {
         User user = repository.findForUpdateByEmail(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Пользователь не найден"));
         if (user.getRole() != UserRole.CLIENT) {
             throw new ApiException(HttpStatus.FORBIDDEN, "ACCESS_DENIED", "Профиль клиента недоступен для этой роли");
         }
-
-        user.updateProfile(request.firstName(), request.lastName());
-        return UserResponse.from(user);
+        return user;
     }
 
     @Transactional

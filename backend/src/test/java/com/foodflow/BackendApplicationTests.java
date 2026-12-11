@@ -28,7 +28,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.*;
@@ -194,7 +196,7 @@ class BackendApplicationTests {
     @Test
     void cleanDatabaseMigratesAndValidatesSchema() {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class))
-                .isEqualTo(17);
+                .isEqualTo(19);
         assertThat(count("categories")).isPositive();
         assertThat(count("ingredients")).isPositive();
     }
@@ -641,6 +643,20 @@ class BackendApplicationTests {
     }
 
     @Test
+    void orderDetailsExposeCatalogPhotoForArchivedDishReview() throws Exception {
+        var order = checkout(CLIENT, "review-item-photo");
+        complete(order);
+        assertThat(orders.getMine(CLIENT, order.id()).items().getFirst().photoUrl()).isNull();
+
+        String photoUrl = "https://example.test/ordered-dish.jpg";
+        jdbc.update("UPDATE dishes SET photo_url = ?, archived = true WHERE id = ?", photoUrl, dishId);
+        mvc.perform(get("/api/orders/" + order.id()).with(user(CLIENT).roles("CLIENT")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].photoUrl").value(photoUrl));
+        mvc.perform(get("/api/orders/" + order.id()).with(user(OTHER).roles("CLIENT")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void excludedIngredientsWarnButKeepCartAndAllowOrders() {
         jdbc.update("UPDATE dishes SET photo_url = ? WHERE id = ?", "https://example.test/dish.jpg", dishId);
         carts.add(CLIENT, new CartItemRequest(dishId, 1, false));
@@ -776,6 +792,39 @@ class BackendApplicationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.firstName").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.lastName").value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    @Test
+    void savedDeliveryContactsAreValidatedAndScopedToTheClientProfile() throws Exception {
+        String path = "/api/auth/me/delivery";
+        String contacts = """
+                {"deliveryAddress":"  Санкт-Петербург, улица Пушкина, 10  ","phone":" +7 (999) 123-45-67 "}
+                """;
+        mvc.perform(put(path).with(user(CLIENT).roles("CLIENT")).with(csrf())
+                        .contentType("application/json").content(contacts))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("deliveryAddress").value("Санкт-Петербург, улица Пушкина, 10"))
+                .andExpect(jsonPath("phone").value("+7 (999) 123-45-67"));
+
+        mvc.perform(put(path).with(user(CLIENT).roles("CLIENT")).with(csrf())
+                        .contentType("application/json").content("{\"deliveryAddress\":\"коротко\",\"phone\":\"1111111111\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("fields.deliveryAddress").exists());
+        mvc.perform(put(path).with(user(CLIENT).roles("CLIENT")).with(csrf())
+                        .contentType("application/json").content("{\"phone\":\"1111111111\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("fields.phone").exists());
+        mvc.perform(put(path).with(user(OWNER).roles("KITCHEN")).with(csrf())
+                        .contentType("application/json").content(contacts))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(put("/api/auth/me/profile").with(user(CLIENT).roles("CLIENT")).with(csrf())
+                        .contentType("application/json").content("{\"firstName\":\"Анна\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("phone").value("+7 (999) 123-45-67"));
+        mvc.perform(get("/api/auth/me").with(user(OTHER).roles("CLIENT")))
+                .andExpect(status().isOk()).andExpect(jsonPath("deliveryAddress").doesNotExist());
+        mvc.perform(put(path).with(user(CLIENT).roles("CLIENT")).with(csrf())
+                        .contentType("application/json").content("{\"deliveryAddress\":\"\",\"phone\":\"\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("phone").doesNotExist())
+                .andExpect(jsonPath("deliveryAddress").doesNotExist()).andExpect(jsonPath("firstName").value("Анна"));
     }
 
     @Test
@@ -1150,8 +1199,11 @@ class BackendApplicationTests {
 
         var plan = mealPlans.generate(CLIENT, new BigDecimal("371.00"));
 
-        assertThat(plan.items()).extracting(item -> item.dish().id()).containsExactly(dishId, affordable, otherDishId);
-        assertThat(plan.items().getFirst().score()).isEqualTo(100);
+        assertThat(plan.slots()).hasSize(9);
+        assertThat(filledMeals(plan)).extracting(item -> item.dish().id())
+                .containsExactlyInAnyOrder(dishId, affordable, otherDishId);
+        assertThat(filledMeals(plan)).filteredOn(item -> item.dish().id().equals(dishId))
+                .singleElement().satisfies(item -> assertThat(item.score()).isEqualTo(100));
         assertThat(plan.total()).isEqualByComparingTo("371.00");
         assertThat(plan.remaining()).isEqualByComparingTo("0.00");
         assertThat(count("cart_items")).isZero();
@@ -1164,11 +1216,40 @@ class BackendApplicationTests {
         jdbc.update("UPDATE dishes SET price = 250 WHERE id = ?", otherDishId);
 
         var plan = mealPlans.generate(CLIENT, new BigDecimal("301.00"));
-        assertThat(plan.items()).extracting(item -> item.dish().id()).containsExactly(dishId, dishId, dishId);
+        assertThat(filledMeals(plan)).extracting(item -> item.dish().id()).containsExactly(dishId, dishId, dishId);
         assertThat(plan.remaining()).isEqualByComparingTo("0.01");
-        conflict("MEAL_PLAN_UNAVAILABLE", () -> mealPlans.generate(CLIENT, new BigDecimal("300.98")));
+        assertThat(filledMeals(mealPlans.generate(CLIENT, new BigDecimal("300.98")))).hasSize(2);
         jdbc.update("UPDATE dishes SET available_portions = 2 WHERE id = ?", dishId);
-        conflict("MEAL_PLAN_UNAVAILABLE", () -> mealPlans.generate(CLIENT, new BigDecimal("301.00")));
+        assertThat(filledMeals(mealPlans.generate(CLIENT, new BigDecimal("301.00")))).hasSize(2);
+        conflict("MEAL_PLAN_UNAVAILABLE", () -> mealPlans.generate(CLIENT, new BigDecimal("100.32")));
+    }
+
+    @Test
+    void mealPlanFillsAllMealsOrMaximizesTheirCountWithinBudget() {
+        UUID breakfast = dish(3);
+        UUID dinner = dish(3);
+        jdbc.update("UPDATE dishes SET category_id = (SELECT id FROM categories WHERE name = 'Завтраки'), price = 90 WHERE id = ?", breakfast);
+        jdbc.update("UPDATE dishes SET category_id = (SELECT id FROM categories WHERE name = 'Горячие блюда'), price = 110 WHERE id = ?", dinner);
+        jdbc.update("UPDATE dishes SET available_portions = 3 WHERE id = ?", dishId);
+        jdbc.update("UPDATE dishes SET archived = true WHERE id = ?", otherDishId);
+
+        var full = mealPlans.generate(CLIENT, new BigDecimal("900.00"));
+        assertThat(full.slots()).hasSize(9).allSatisfy(slot -> {
+            UUID expected = switch (slot.meal()) {
+                case BREAKFAST -> breakfast;
+                case LUNCH -> dishId;
+                case DINNER -> dinner;
+            };
+            assertThat(slot.item().dish().id()).isEqualTo(expected);
+        });
+        assertThat(full.total()).isEqualByComparingTo("900.00");
+        var partial = mealPlans.generate(CLIENT, new BigDecimal("800.00"));
+        assertThat(filledMeals(partial)).hasSize(8);
+        assertThat(partial.total()).isLessThanOrEqualTo(new BigDecimal("800.00"));
+    }
+
+    private static List<RecommendationDishResponse> filledMeals(MealPlanService.Plan plan) {
+        return plan.slots().stream().map(MealPlanService.MealSlot::item).filter(Objects::nonNull).toList();
     }
 
     @Test
@@ -1181,12 +1262,15 @@ class BackendApplicationTests {
         jdbc.update("UPDATE dishes SET price = 105.75 WHERE id = ?", replacement);
         jdbc.update("UPDATE dishes SET price = 145 WHERE id = ?", tooExpensive);
         jdbc.update("UPDATE dishes SET available_portions = 1 WHERE id = ?", dishId);
+        UUID breakfast = dish(1);
+        jdbc.update("UPDATE dishes SET category_id = (SELECT id FROM categories WHERE name = 'Завтраки'), price = 20 WHERE id = ?", breakfast);
         var request = new MealPlanService.AlternativesRequest(new BigDecimal("350"),
-                List.of(dishId, otherDishId, third), 2);
+                Arrays.asList(null, dishId, null, null, otherDishId, null, null, third, null), 5);
 
         var options = mealPlans.alternatives(CLIENT, request);
         assertThat(options).singleElement().satisfies(option -> {
-            assertThat(option.items()).extracting(item -> item.dish().id()).containsExactly(dishId, replacement, third);
+            assertThat(filledMeals(option)).extracting(item -> item.dish().id()).containsExactly(dishId, replacement, third);
+            assertThat(option.slots().get(4).meal()).isEqualTo(MealPlanService.Meal.LUNCH);
             assertThat(option.total()).isEqualByComparingTo("315.75");
             assertThat(option.remaining()).isEqualByComparingTo("34.25");
         });
@@ -1201,7 +1285,9 @@ class BackendApplicationTests {
         String path = "/api/recommendations/meal-plan";
         mvc.perform(post(path).with(user(CLIENT).roles("CLIENT")).with(csrf())
                         .contentType("application/json").content("{\"budget\":300.00}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("items.length()").value(3))
+                .andExpect(status().isOk()).andExpect(jsonPath("slots.length()").value(9))
+                .andExpect(jsonPath("slots[0].meal").value("BREAKFAST"))
+                .andExpect(jsonPath("slots[1].meal").value("LUNCH"))
                 .andExpect(jsonPath("remaining").value(0));
         mvc.perform(post(path).with(user(CLIENT).roles("CLIENT")).with(csrf())
                         .contentType("application/json").content("{\"budget\":300.001}"))

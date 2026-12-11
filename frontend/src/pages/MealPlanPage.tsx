@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { mealPlanApi } from '../api/endpoints';
-import type { CartBatchItem, MealPlan, UUID } from '../api/types';
-import { Alert, describe, ErrorAlert, Field, Loading, Modal } from '../components/ui';
+import type { CartBatchItem, Meal, MealPlan, UUID } from '../api/types';
+import { Alert, describe, DishPhoto, ErrorAlert, Field, Loading, Modal } from '../components/ui';
 import { countLabel, formatMoney } from '../lib/format';
 import { useAsync, useDocumentTitle, useSessionDraft } from '../lib/hooks';
 import { useAuth } from '../state/auth';
@@ -22,19 +22,23 @@ interface KitchenGroup {
 
 function groupByKitchen(plan: MealPlan): KitchenGroup[] {
   const groups = new Map<UUID, KitchenGroup>();
-  plan.items.forEach(({ dish }, index) => {
+  plan.slots.forEach(({ day, item }) => {
+    if (!item) return;
+    const { dish } = item;
     let group = groups.get(dish.kitchenId);
     if (!group) {
       group = { id: dish.kitchenId, name: dish.kitchenName, days: [], items: [] };
       groups.set(dish.kitchenId, group);
     }
-    group.days.push(index + 1);
+    if (!group.days.includes(day)) group.days.push(day);
     const existing = group.items.find((item) => item.dishId === dish.id);
     if (existing) existing.quantity += 1;
     else group.items.push({ dishId: dish.id, quantity: 1, expectedUnitPrice: dish.price });
   });
   return [...groups.values()];
 }
+
+const MEAL_LABELS: Record<Meal, string> = { BREAKFAST: 'Завтрак', LUNCH: 'Обед', DINNER: 'Ужин' };
 
 export function MealPlanPage() {
   const { user } = useAuth();
@@ -47,10 +51,11 @@ function MealPlanEditor({ userId }: { userId: UUID }) {
     budget: '',
     plan: null,
   });
-  const { budget, plan } = draft;
+  const { budget } = draft;
+  const plan = draft.plan?.slots ? draft.plan : null;
   const { addBatch } = useCart();
   const [building, setBuilding] = useState(false);
-  const [day, setDay] = useState<number | null>(null);
+  const [slotIndex, setSlotIndex] = useState<number | null>(null);
   const [addingKitchenId, setAddingKitchenId] = useState<UUID | null>(null);
   const [pendingGroup, setPendingGroup] = useState<KitchenGroup | null>(null);
   const [addedGroup, setAddedGroup] = useState<KitchenGroup | null>(null);
@@ -105,7 +110,7 @@ function MealPlanEditor({ userId }: { userId: UUID }) {
       <header className="page-head meal-plan-heading">
         <div>
           <h1>Рацион на три дня</h1>
-          <p className="sub">По одной порции на день в пределах общего бюджета.</p>
+          <p className="sub">Завтрак, обед и ужин на каждый день. Подберём максимум блюд в рамках бюджета.</p>
         </div>
         <Link className="btn sm" to="/preferences">Мои предпочтения</Link>
       </header>
@@ -117,7 +122,7 @@ function MealPlanEditor({ userId }: { userId: UUID }) {
             className="input"
             inputMode="decimal"
             maxLength={14}
-            placeholder="Например, 1200"
+            placeholder="Например, 3000"
             value={budget}
             disabled={building}
             onChange={(event) => {
@@ -139,26 +144,40 @@ function MealPlanEditor({ userId }: { userId: UUID }) {
             <span>Бюджет <b>{formatMoney(plan.budget)}</b></span>
             <span>Стоимость <b>{formatMoney(plan.total)}</b></span>
             <span>Остаток <b>{formatMoney(plan.remaining)}</b></span>
+            <span>Приёмов пищи <b>{plan.slots.filter(({ item }) => item !== null).length} из {plan.slots.length}</b></span>
           </div>
           <div className="meal-plan-days">
-            {plan.items.map(({ dish, score }, index) => (
-              <article className="panel meal-plan-day" key={index}>
-                <span className="small muted">День {index + 1}</span>
-                <h2><Link to={`/dishes/${dish.id}`}>{dish.name}</Link></h2>
-                <div className="small muted">{dish.kitchenName} · {dish.kcalPerPortion} ккал</div>
-                {score !== null && <div className="small muted">По предпочтениям {score} из 100</div>}
-                <div className="row wrap between meal-plan-day-actions">
-                  <strong>{formatMoney(dish.price)}</strong>
-                  <button
-                    className="btn sm"
-                    type="button"
-                    disabled={busy}
-                    aria-label={`Заменить блюдо на день ${index + 1}`}
-                    onClick={() => setDay(index + 1)}
-                  >
-                    Заменить
-                  </button>
-                </div>
+            {[1, 2, 3].map((day) => (
+              <article className="panel meal-plan-day" key={day}>
+                <h2>День {day}</h2>
+                {plan.slots.map(({ day: slotDay, meal, item }, index) => {
+                  if (slotDay !== day) return null;
+                  const label = MEAL_LABELS[meal];
+                  return (
+                    <section className="meal-plan-slot" key={meal} aria-label={`День ${day} · ${label}`}>
+                      <h3>{label}</h3>
+                      {item ? (
+                        <div className="meal-plan-slot-dish">
+                          <DishPhoto url={item.dish.photoUrl} name={item.dish.name} className="meal-plan-photo" />
+                          <div>
+                            <Link to={`/dishes/${item.dish.id}`}>{item.dish.name}</Link>
+                            <div className="small muted">{item.dish.kitchenName} · {item.dish.kcalPerPortion} ккал</div>
+                            <strong>{formatMoney(item.dish.price)}</strong>
+                          </div>
+                        </div>
+                      ) : <p className="small muted">Нет подходящего блюда</p>}
+                      <button
+                        className="btn sm"
+                        type="button"
+                        disabled={busy}
+                        aria-label={`${item ? 'Заменить' : 'Подобрать'} блюдо · День ${day} · ${label}`}
+                        onClick={() => setSlotIndex(index)}
+                      >
+                        {item ? 'Заменить' : 'Подобрать'}
+                      </button>
+                    </section>
+                  );
+                })}
               </article>
             ))}
           </div>
@@ -171,7 +190,8 @@ function MealPlanEditor({ userId }: { userId: UUID }) {
                 <div>
                   <strong>{group.name}</strong>
                   <div className="small muted">
-                    {group.days.length === 1 ? 'День' : 'Дни'} {group.days.join(', ')} · {countLabel(group.days.length, ['порция', 'порции', 'порций'])}
+                    {group.days.length === 1 ? 'День' : 'Дни'} {group.days.join(', ')} ·{' '}
+                    {countLabel(group.items.reduce((sum, item) => sum + item.quantity, 0), ['порция', 'порции', 'порций'])}
                   </div>
                 </div>
                 <button
@@ -195,16 +215,16 @@ function MealPlanEditor({ userId }: { userId: UUID }) {
         </>
       )}
 
-      {plan && day !== null && (
+      {plan && slotIndex !== null && (
         <ReplacementDialog
           plan={plan}
-          day={day}
-          onClose={() => setDay(null)}
+          slotIndex={slotIndex}
+          onClose={() => setSlotIndex(null)}
           onSelect={(next) => {
             updateDraft({ budget, plan: next });
             setAddedGroup(null);
             setCartError(null);
-            setDay(null);
+            setSlotIndex(null);
           }}
         />
       )}
@@ -228,24 +248,26 @@ function MealPlanEditor({ userId }: { userId: UUID }) {
   );
 }
 
-function ReplacementDialog({ plan, day, onClose, onSelect }: {
+function ReplacementDialog({ plan, slotIndex, onClose, onSelect }: {
   plan: MealPlan;
-  day: number;
+  slotIndex: number;
   onClose: () => void;
   onSelect: (plan: MealPlan) => void;
 }) {
-  const { data, error, loading, reload } = useAsync(() => mealPlanApi.alternatives(plan, day), [plan, day]);
+  const slot = plan.slots[slotIndex]!;
+  const { data, error, loading, reload } = useAsync(() => mealPlanApi.alternatives(plan, slotIndex + 1), [plan, slotIndex]);
   return (
     <Modal
-      title={`Замена блюда на день ${day}`}
+      title={`День ${slot.day} · ${MEAL_LABELS[slot.meal]}`}
       onClose={onClose}
       actions={<button type="button" className="btn" onClick={onClose}>Закрыть</button>}
     >
       {loading && <Loading label="Ищем варианты…" />}
       <ErrorAlert error={error} onRetry={() => void reload()} />
-      {!loading && data?.length === 0 && <p className="small muted">В текущем бюджете нет доступной замены.</p>}
+      {!loading && data?.length === 0 && <p className="small muted">В оставшемся бюджете нет подходящего варианта.</p>}
       {!loading && data?.map((option) => {
-        const dish = option.items[day - 1]!.dish;
+        const dish = option.slots[slotIndex]?.item?.dish;
+        if (!dish) return null;
         return (
           <div className="row wrap between meal-plan-option" key={dish.id}>
             <div>

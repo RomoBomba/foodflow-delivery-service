@@ -12,6 +12,8 @@ export interface User {
   role: UserRole;
   firstName: string | null;
   lastName: string | null;
+  deliveryAddress: string | null;
+  phone: string | null;
 }
 
 export interface NamedRef {
@@ -77,11 +79,19 @@ export interface RecommendationPage extends Page<RecommendationItem> {
   message: string | null;
 }
 
+export type Meal = 'BREAKFAST' | 'LUNCH' | 'DINNER';
+
+export interface MealSlot {
+  day: number;
+  meal: Meal;
+  item: RecommendationItem | null;
+}
+
 export interface MealPlan {
   budget: number;
   total: number;
   remaining: number;
-  items: RecommendationItem[];
+  slots: MealSlot[];
 }
 
 export interface CartBatchItem {
@@ -192,6 +202,7 @@ export interface OrderItem {
   id: UUID;
   dishId: UUID;
   dishName: string;
+  photoUrl: string | null;
   unitPrice: number;
   quantity: number;
   lineTotal: number;

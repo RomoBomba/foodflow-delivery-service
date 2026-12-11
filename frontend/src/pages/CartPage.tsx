@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ApiError, NetworkError, errorText } from '../api/client';
 import { ordersApi } from '../api/endpoints';
-import type { CartItem, OrderCreateRequest, PaymentMethod, PriceChangedDetails } from '../api/types';
+import type { CartItem, OrderCreateRequest, PaymentMethod, PriceChangedDetails, User } from '../api/types';
 import { useToast } from '../components/toast';
 import { CheckoutPaymentDialog } from '../components/PaymentCardDialogs';
 import { Alert, DishPhoto, Empty, ErrorAlert, Field, Loading, Modal, Stepper, describe } from '../components/ui';
@@ -30,21 +30,30 @@ interface Attempt {
   unknownBody: OrderCreateRequest | null;
 }
 
-const EMPTY_DRAFT: Draft = { deliveryAddress: '', phone: '', comment: '' };
+const EMPTY_DRAFT: Partial<Draft> = {};
 
 function isBlocked(item: CartItem): boolean {
   return !item.available || item.quantity > item.availablePortions;
 }
 
 export function CartPage() {
+  const { user } = useAuth();
+  return user && <CustomerCart key={user.id} user={user} />;
+}
+
+function CustomerCart({ user }: { user: User }) {
   useDocumentTitle('Корзина');
   const cart = useCart();
-  const { user } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
   const { kitchenName } = useDictionaries();
-  const [draft, setDraft, clearDraft] = useSessionDraft<Draft>(`ff.checkout.draft.${user!.id}`, EMPTY_DRAFT);
-  const [attempt, setAttempt, clearAttempt] = useSessionDraft<Attempt>(`ff.checkout.attempt.${user!.id}`, { key: '', unknownBody: null });
+  const [overrides, setDraft, clearDraft] = useSessionDraft<Partial<Draft>>(`ff.checkout.draft.${user.id}`, EMPTY_DRAFT);
+  const [attempt, setAttempt, clearAttempt] = useSessionDraft<Attempt>(`ff.checkout.attempt.${user.id}`, { key: '', unknownBody: null });
+  const draft: Draft = {
+    deliveryAddress: overrides.deliveryAddress ?? user.deliveryAddress ?? '',
+    phone: overrides.phone ?? user.phone ?? '',
+    comment: overrides.comment ?? '',
+  };
   const [errors, setErrors] = useState<FieldErrors>({});
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH_ON_DELIVERY');
   const [paymentChoice, setPaymentChoice] = useState<{ body: OrderCreateRequest; amount: number } | null>(null);
@@ -98,7 +107,7 @@ export function CartPage() {
     showFieldError(field, draft[field]);
   };
   const update = (field: keyof Draft, value: string) => {
-    setDraft({ ...draft, [field]: value });
+    setDraft({ ...overrides, [field]: value });
     if (touched[field] || errors[field]) showFieldError(field, value);
   };
 
@@ -336,6 +345,11 @@ export function CartPage() {
 
         <form className="panel" onSubmit={submit} noValidate aria-labelledby="checkout-title">
           <h2 id="checkout-title">Оформление</h2>
+          {(!user.deliveryAddress || !user.phone) && (
+            <p className="small muted checkout-profile-link">
+              <Link to="/account#delivery-contacts">Добавить данные доставки в профиль</Link> для следующих заказов.
+            </p>
+          )}
           <Field id="address" label="Адрес доставки *" error={errors.deliveryAddress} hint="10–500 символов">
             <textarea
               className="input"

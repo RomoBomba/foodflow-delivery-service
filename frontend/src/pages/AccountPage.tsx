@@ -1,13 +1,14 @@
-import { useId, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
-import { errorText } from '../api/client';
+import { useEffect, useId, useState, type FormEvent } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { errorText, isApiError } from '../api/client';
 import { ordersApi, paymentCardsApi } from '../api/endpoints';
 import type { User } from '../api/types';
 import { AddPaymentCardDialog } from '../components/PaymentCardDialogs';
 import { useToast } from '../components/toast';
-import { ErrorAlert, Field, Loading, OrderStatusBadge } from '../components/ui';
+import { describe, ErrorAlert, Field, Loading, OrderStatusBadge } from '../components/ui';
 import { formatDateTime, formatMoney, shortOrderNumber } from '../lib/format';
 import { useAsync, useDocumentTitle } from '../lib/hooks';
+import { validateAddress, validatePhone, type FieldErrors } from '../lib/validation';
 import { useAuth } from '../state/auth';
 import { useOrderRefresh } from '../state/orderUpdates';
 
@@ -65,6 +66,70 @@ function ProfileForm({ user }: { user: User }) {
   );
 }
 
+function DeliveryProfileForm({ user }: { user: User }) {
+  const { updateDelivery } = useAuth();
+  const toast = useToast();
+  const { hash } = useLocation();
+  const [deliveryAddress, setDeliveryAddress] = useState(user.deliveryAddress ?? '');
+  const [phone, setPhone] = useState(user.phone ?? '');
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [failure, setFailure] = useState<unknown>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (hash === '#delivery-contacts') document.getElementById('delivery-contacts')?.scrollIntoView();
+  }, [hash]);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    const nextErrors: FieldErrors = {};
+    const addressError = deliveryAddress.trim() ? validateAddress(deliveryAddress) : null;
+    const phoneError = phone.trim() ? validatePhone(phone) : null;
+    if (addressError) nextErrors.deliveryAddress = addressError;
+    if (phoneError) nextErrors.phone = phoneError;
+    setErrors(nextErrors);
+    setFailure(null);
+    if (addressError || phoneError) return;
+
+    setSaving(true);
+    try {
+      const updated = await updateDelivery(deliveryAddress, phone);
+      setDeliveryAddress(updated.deliveryAddress ?? '');
+      setPhone(updated.phone ?? '');
+      toast('Данные доставки сохранены');
+    } catch (error) {
+      if (isApiError(error) && Object.keys(error.fields).length > 0) setErrors(error.fields);
+      else setFailure(error);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="panel" aria-labelledby="delivery-contacts">
+      <h2 id="delivery-contacts">Адрес и телефон доставки</h2>
+      <p className="small muted">Сохранённые данные подставятся в корзине. Оба поля можно оставить пустыми.</p>
+      <form className="mt-12" noValidate onSubmit={(event) => void save(event)}>
+        <Field id="profile-delivery-address" label="Адрес доставки" error={errors.deliveryAddress}>
+          <textarea {...describe('profile-delivery-address', errors.deliveryAddress)} className="input"
+            autoComplete="street-address" rows={2} maxLength={500}
+            value={deliveryAddress} disabled={saving} onChange={(event) => setDeliveryAddress(event.target.value)} />
+        </Field>
+        <Field id="profile-delivery-phone" label="Телефон" error={errors.phone}>
+          <input {...describe('profile-delivery-phone', errors.phone)} className="input"
+            type="tel" autoComplete="tel" maxLength={25}
+            value={phone} disabled={saving} onChange={(event) => setPhone(event.target.value)} />
+        </Field>
+        <ErrorAlert error={failure} />
+        <button type="submit" className="btn primary sm" disabled={saving}>
+          {saving ? 'Сохраняем…' : 'Сохранить данные доставки'}
+        </button>
+      </form>
+    </section>
+  );
+}
+
 export function AccountPage() {
   useDocumentTitle('Личный кабинет');
   const { user, logout } = useAuth();
@@ -94,6 +159,7 @@ export function AccountPage() {
       <div className="grid-2 account-layout">
         <div className="stack">
           {user && <ProfileForm key={user.id} user={user} />}
+          {user && <DeliveryProfileForm key={user.id} user={user} />}
           <section className="panel" aria-labelledby="account-preferences">
             <h2 id="account-preferences">Предпочтения</h2>
             <p className="small muted">Любимые категории, состав блюд и калорийность для персонального подбора.</p>

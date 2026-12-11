@@ -239,10 +239,11 @@ function SearchableChips({
   label: string;
 }) {
   const [query, setQuery] = useState('');
-  const q = query.trim().toLowerCase();
+  const [visible, setVisible] = useState(24);
+  const q = query.trim().toLocaleLowerCase('ru').replaceAll('ё', 'е');
   const chosen = items.filter((i) => selected.has(i.id));
-  const rest = items.filter((i) => !selected.has(i.id) && (q === '' || i.name.toLowerCase().includes(q)));
-  const shown = q === '' ? rest.slice(0, 24) : rest.slice(0, 60);
+  const rest = items.filter((i) => !selected.has(i.id) && i.name.toLocaleLowerCase('ru').replaceAll('ё', 'е').includes(q));
+  const shown = q ? rest : rest.slice(0, visible);
   return (
     <>
       <input className="input" type="search" placeholder="Найти ингредиент…" aria-label={`${label}: поиск`} value={query} onChange={(e) => setQuery(e.target.value)} style={{ marginBottom: 10 }} />
@@ -264,7 +265,11 @@ function SearchableChips({
             {item.name}
           </button>
         ))}
-        {q === '' && rest.length > shown.length && <span className="tiny muted" style={{ alignSelf: 'center' }}>и ещё {rest.length - shown.length} — воспользуйтесь поиском</span>}
+        {!q && rest.length > shown.length && (
+          <button type="button" className="btn sm" onClick={() => setVisible((count) => count + 24)}>
+            Показать ещё ({rest.length - shown.length})
+          </button>
+        )}
         {q !== '' && rest.length === 0 && <span className="tiny muted">Ничего не найдено</span>}
       </div>
     </>

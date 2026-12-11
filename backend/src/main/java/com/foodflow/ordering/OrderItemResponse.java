@@ -11,11 +11,12 @@ public record OrderItemResponse(
         int quantity,
         BigDecimal lineTotal,
         int weightGrams,
-        int kcalPerPortion
+        int kcalPerPortion,
+        String photoUrl
 ) {
-    public static OrderItemResponse from(OrderItem item) {
+    public static OrderItemResponse from(OrderItem item, String photoUrl) {
         return new OrderItemResponse(item.getId(), item.getDishId(), item.getDishName(),
                 item.getUnitPrice(), item.getQuantity(), item.getLineTotal(),
-                item.getWeightGrams(), item.getKcalPerPortion());
+                item.getWeightGrams(), item.getKcalPerPortion(), photoUrl);
     }
 }

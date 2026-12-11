@@ -34,7 +34,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/preferences", "/api/preferences/**",
                                 "/api/recommendations", "/api/recommendations/**",
                                 "/api/cart", "/api/cart/**",
-                                "/api/auth/me/profile",
+                                "/api/auth/me/profile", "/api/auth/me/delivery",
                                 "/api/payment-cards",
                                 "/api/orders", "/api/orders/**"
                         ).hasRole("CLIENT")

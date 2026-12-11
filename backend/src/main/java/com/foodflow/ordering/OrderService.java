@@ -396,8 +396,11 @@ public class OrderService {
     }
 
     private OrderResponse toResponse(CustomerOrder order, boolean includeKitchenSettlement) {
-        List<OrderItemResponse> items = orderItemRepository.findAllByOrderIdOrderByDishIdAsc(order.getId())
-                .stream().map(OrderItemResponse::from).toList();
+        List<OrderItem> storedItems = orderItemRepository.findAllByOrderIdOrderByDishIdAsc(order.getId());
+        var photoUrls = catalog.photoUrlsByDish(storedItems.stream().map(OrderItem::getDishId).collect(Collectors.toSet()));
+        List<OrderItemResponse> items = storedItems.stream()
+                .map(item -> OrderItemResponse.from(item, photoUrls.get(item.getDishId())))
+                .toList();
         List<OrderHistoryResponse> history = historyRepository.findAllByOrderIdOrderByCreatedAtAsc(order.getId())
                 .stream().map(OrderHistoryResponse::from).toList();
         return new OrderResponse(
