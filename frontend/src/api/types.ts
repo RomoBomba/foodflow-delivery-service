@@ -66,9 +66,28 @@ export interface RecommendationItem {
   explanation: string[];
 }
 
+export interface OrderHistoryRecommendation {
+  dish: CatalogDish;
+  score: number | null;
+  reason: 'ORDERED_BEFORE' | 'SIMILAR_CATEGORY';
+}
+
 export interface RecommendationPage extends Page<RecommendationItem> {
   scoringEnabled: boolean;
   message: string | null;
+}
+
+export interface MealPlan {
+  budget: number;
+  total: number;
+  remaining: number;
+  items: RecommendationItem[];
+}
+
+export interface CartBatchItem {
+  dishId: UUID;
+  quantity: number;
+  expectedUnitPrice: number;
 }
 
 export interface Compatibility {

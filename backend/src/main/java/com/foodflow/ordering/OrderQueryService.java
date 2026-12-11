@@ -1,15 +1,21 @@
 package com.foodflow.ordering;
 
 import com.foodflow.common.ApiException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class OrderQueryService {
+    private static final int RECENT_ORDER_LIMIT = 20;
+
     private final OrderRepository orders;
     private final OrderItemRepository items;
     public OrderQueryService(OrderRepository orders, OrderItemRepository items) {
@@ -22,6 +28,18 @@ public class OrderQueryService {
         if (orders.findByIdAndCustomerId(orderId, userId).isEmpty()) {
             throw new ApiException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "Заказ не найден");
         }
+    }
+
+    @Transactional(readOnly = true)
+    public List<Set<UUID>> recentCompletedDishesByOrder(UUID userId) {
+        var orderIds = orders.findRecentIdsByCustomerAndStatus(
+                userId, OrderStatus.COMPLETED, PageRequest.of(0, RECENT_ORDER_LIMIT));
+        if (orderIds.isEmpty()) return List.of();
+
+        var dishesByOrder = items.findAllByOrderIdIn(orderIds).stream()
+                .collect(Collectors.groupingBy(OrderItem::getOrderId,
+                        Collectors.mapping(OrderItem::getDishId, Collectors.toUnmodifiableSet())));
+        return List.copyOf(dishesByOrder.values());
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

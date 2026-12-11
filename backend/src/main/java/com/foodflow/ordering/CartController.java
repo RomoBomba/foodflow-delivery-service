@@ -28,6 +28,15 @@ public class CartController {
         return service.add(authentication.getName(), request);
     }
 
+    @PostMapping("/items/batch")
+    @ResponseStatus(HttpStatus.CREATED)
+    public CartResponse addBatch(
+            Authentication authentication,
+            @Valid @RequestBody CartBatchRequest request
+    ) {
+        return service.addBatch(authentication.getName(), request);
+    }
+
     @PatchMapping("/items/{dishId}")
     public CartResponse update(
             Authentication authentication,

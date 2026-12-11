@@ -33,6 +33,7 @@ export function Layout() {
       { to: '/orders', label: 'Мои заказы' },
       { to: '/notifications', label: 'Уведомления' },
       { to: '/preferences', label: 'Предпочтения' },
+      { to: '/meal-plan', label: 'Рацион на 3 дня' },
       { to: '/kitchen/apply', label: 'Открыть свою кухню' },
     ];
   } else if (user?.role === 'KITCHEN') {

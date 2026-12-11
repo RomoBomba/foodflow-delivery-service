@@ -63,6 +63,7 @@ class BackendApplicationTests {
     @Autowired KitchenModerationService moderation;
     @Autowired PreferenceService preferences;
     @Autowired RecommendationService recommendations;
+    @Autowired MealPlanService mealPlans;
     @Autowired ReviewService reviews;
     @Autowired ReviewQueryService reviewQueries;
     @Autowired CatalogService catalog;
@@ -1046,6 +1047,221 @@ class BackendApplicationTests {
         });
         assertThat(result.content().stream().map(item -> item.dish().id()).toList()).isSorted();
         assertThat(recommendations.recommend(CLIENT, Integer.MAX_VALUE, 100).content()).isEmpty();
+    }
+
+    @Test
+    void orderHistoryRecommendationsUseOnlyThisClientsCompletedOrders() throws Exception {
+        UUID otherCategory = jdbc.queryForObject("SELECT id FROM categories WHERE id <> ? LIMIT 1", UUID.class, categoryId);
+        UUID foreignDish = dish(5);
+        UUID pendingDish = dish(5);
+        UUID cancelledDish = dish(5);
+        jdbc.update("UPDATE dishes SET category_id = ? WHERE id IN (?, ?, ?)",
+                otherCategory, foreignDish, pendingDish, cancelledDish);
+
+        carts.add(OTHER, new CartItemRequest(foreignDish, 1, false));
+        complete(create(OTHER, "history-other-client", request(foreignDish)));
+        carts.add(CLIENT, new CartItemRequest(pendingDish, 1, false));
+        create(CLIENT, "history-active-order", request(pendingDish));
+        carts.add(CLIENT, new CartItemRequest(cancelledDish, 1, false));
+        var cancelled = create(CLIENT, "history-cancelled-order", request(cancelledDish));
+        orders.cancelByCustomer(CLIENT, cancelled.id(), cancelled.version());
+
+        String path = "/api/recommendations/order-history";
+        mvc.perform(get(path).with(user(CLIENT).roles("CLIENT")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).with(user(OWNER).roles("KITCHEN"))).andExpect(status().isForbidden());
+
+        complete(checkout(CLIENT, "history-completed-order"));
+        mvc.perform(get(path).with(user(CLIENT).roles("CLIENT")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].dish.id").value(dishId.toString()))
+                .andExpect(jsonPath("$[0].reason").value("ORDERED_BEFORE"))
+                .andExpect(jsonPath("$[1].dish.id").value(otherDishId.toString()))
+                .andExpect(jsonPath("$[1].reason").value("SIMILAR_CATEGORY"));
+    }
+
+    @Test
+    void orderHistoryRecommendationsCombineCurrentPreferencesWithFrequencyAndAvailability() {
+        UUID frequentDish = dish(8);
+        UUID lessFrequentDish = dish(8);
+        UUID lowerMatch = dish(8);
+        UUID excluded = dish(8);
+        UUID archived = dish(8);
+        UUID soldOut = dish(0);
+        UUID closedDish = dish(8);
+        UUID closedOwner = insertUser("history-closed@example.test", "KITCHEN");
+        UUID closedKitchen = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO kitchens(id, owner_id, name, description, contacts, delivery_area, status, accepting_orders, created_at)
+                VALUES (?, ?, 'Закрытая', '', '', '', 'APPROVED', false, now())
+                """, closedKitchen, closedOwner);
+        jdbc.update("UPDATE dishes SET kitchen_id = ? WHERE id = ?", closedKitchen, closedDish);
+        jdbc.update("UPDATE dishes SET price = 140 WHERE id = ?", otherDishId);
+        jdbc.update("UPDATE dishes SET price = 20, kcal_per_portion = 700 WHERE id IN (?, ?)", lessFrequentDish, lowerMatch);
+        jdbc.update("UPDATE dishes SET kcal_per_portion = 700 WHERE id = ?", frequentDish);
+        jdbc.update("UPDATE dishes SET price = 10 WHERE id IN (?, ?, ?, ?)", excluded, archived, soldOut, closedDish);
+        jdbc.update("UPDATE dishes SET archived = true WHERE id = ?", archived);
+        UUID excludedIngredient = jdbc.queryForObject("SELECT id FROM ingredients WHERE id <> ? LIMIT 1", UUID.class, ingredientId);
+        jdbc.update("INSERT INTO dish_ingredients VALUES (?, ?)", excluded, excludedIngredient);
+
+        complete(checkout(CLIENT, "history-high-profile-match"));
+        for (String key : List.of("history-frequent-first", "history-frequent-second")) {
+            carts.add(CLIENT, new CartItemRequest(frequentDish, 1, false));
+            complete(create(CLIENT, key, request(frequentDish)));
+        }
+        carts.add(CLIENT, new CartItemRequest(lessFrequentDish, 1, false));
+        complete(create(CLIENT, "history-less-frequent", request(lessFrequentDish)));
+        assertThat(recommendations.recommendFromOrderHistory(CLIENT)).extracting(item -> item.dish().id())
+                .startsWith(frequentDish, lessFrequentDish);
+
+        preferences.update(CLIENT, new PreferenceRequest(Set.of(), Set.of(), Set.of(excludedIngredient), 200, 300));
+        var matches = recommendations.recommendFromOrderHistory(CLIENT);
+        assertThat(matches).extracting(item -> item.dish().id())
+                .containsExactly(dishId, frequentDish, otherDishId, lowerMatch);
+        assertThat(matches).extracting(OrderHistoryRecommendation::score).containsExactly(100, 0, 100, 0);
+    }
+
+    @Test
+    void mealPlanKeepsBudgetAndUsesPreferencesWithoutUnavailableDishes() {
+        UUID affordable = dish(1);
+        UUID unaffordableFavorite = dish(1);
+        UUID excluded = dish(1);
+        UUID soldOut = dish(0);
+        UUID archived = dish(1);
+        UUID kitchenClosedDish = dish(1);
+        UUID closedOwner = insertUser("closed@example.test", "KITCHEN");
+        UUID closedKitchen = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO kitchens(id, owner_id, name, description, contacts, delivery_area, status, accepting_orders, created_at)
+                VALUES (?, ?, 'Закрытая', '', '', '', 'APPROVED', false, now())
+                """, closedKitchen, closedOwner);
+        UUID excludedIngredient = jdbc.queryForObject("SELECT id FROM ingredients WHERE id <> ? LIMIT 1", UUID.class, ingredientId);
+        jdbc.update("INSERT INTO dish_ingredients VALUES (?, ?)", excluded, excludedIngredient);
+        jdbc.update("UPDATE dishes SET price = 180.25 WHERE id = ?", dishId);
+        jdbc.update("UPDATE dishes SET kcal_per_portion = 700, price = 90.75 WHERE id = ?", affordable);
+        jdbc.update("UPDATE dishes SET kcal_per_portion = 700 WHERE id = ?", otherDishId);
+        jdbc.update("UPDATE dishes SET price = 185 WHERE id = ?", unaffordableFavorite);
+        jdbc.update("UPDATE dishes SET price = 20 WHERE id IN (?, ?, ?, ?)", excluded, soldOut, archived, kitchenClosedDish);
+        jdbc.update("UPDATE dishes SET archived = true WHERE id = ?", archived);
+        jdbc.update("UPDATE dishes SET kitchen_id = ? WHERE id = ?", closedKitchen, kitchenClosedDish);
+        preferences.update(CLIENT, new PreferenceRequest(Set.of(), Set.of(), Set.of(excludedIngredient), 200, 300));
+
+        var plan = mealPlans.generate(CLIENT, new BigDecimal("371.00"));
+
+        assertThat(plan.items()).extracting(item -> item.dish().id()).containsExactly(dishId, affordable, otherDishId);
+        assertThat(plan.items().getFirst().score()).isEqualTo(100);
+        assertThat(plan.total()).isEqualByComparingTo("371.00");
+        assertThat(plan.remaining()).isEqualByComparingTo("0.00");
+        assertThat(count("cart_items")).isZero();
+        assertThat(stock()).isEqualTo(10);
+    }
+
+    @Test
+    void mealPlanRepeatsOnlyWithinStockWhenThreeDistinctDishesDoNotFit() {
+        jdbc.update("UPDATE dishes SET price = 100.33, available_portions = 3 WHERE id = ?", dishId);
+        jdbc.update("UPDATE dishes SET price = 250 WHERE id = ?", otherDishId);
+
+        var plan = mealPlans.generate(CLIENT, new BigDecimal("301.00"));
+        assertThat(plan.items()).extracting(item -> item.dish().id()).containsExactly(dishId, dishId, dishId);
+        assertThat(plan.remaining()).isEqualByComparingTo("0.01");
+        conflict("MEAL_PLAN_UNAVAILABLE", () -> mealPlans.generate(CLIENT, new BigDecimal("300.98")));
+        jdbc.update("UPDATE dishes SET available_portions = 2 WHERE id = ?", dishId);
+        conflict("MEAL_PLAN_UNAVAILABLE", () -> mealPlans.generate(CLIENT, new BigDecimal("301.00")));
+    }
+
+    @Test
+    void mealPlanReplacementKeepsOtherDaysAndRechecksBudgetAndStock() {
+        UUID third = dish(1);
+        UUID replacement = dish(1);
+        UUID tooExpensive = dish(1);
+        jdbc.update("UPDATE dishes SET price = 130 WHERE id = ?", otherDishId);
+        jdbc.update("UPDATE dishes SET price = 110 WHERE id = ?", third);
+        jdbc.update("UPDATE dishes SET price = 105.75 WHERE id = ?", replacement);
+        jdbc.update("UPDATE dishes SET price = 145 WHERE id = ?", tooExpensive);
+        jdbc.update("UPDATE dishes SET available_portions = 1 WHERE id = ?", dishId);
+        var request = new MealPlanService.AlternativesRequest(new BigDecimal("350"),
+                List.of(dishId, otherDishId, third), 2);
+
+        var options = mealPlans.alternatives(CLIENT, request);
+        assertThat(options).singleElement().satisfies(option -> {
+            assertThat(option.items()).extracting(item -> item.dish().id()).containsExactly(dishId, replacement, third);
+            assertThat(option.total()).isEqualByComparingTo("315.75");
+            assertThat(option.remaining()).isEqualByComparingTo("34.25");
+        });
+        jdbc.update("UPDATE dishes SET available_portions = 0 WHERE id = ?", replacement);
+        assertThat(mealPlans.alternatives(CLIENT, request)).isEmpty();
+        jdbc.update("UPDATE dishes SET available_portions = 0 WHERE id = ?", dishId);
+        conflict("MEAL_PLAN_STALE", () -> mealPlans.alternatives(CLIENT, request));
+    }
+
+    @Test
+    void mealPlanHttpValidatesBudgetAndRequiresClientRole() throws Exception {
+        String path = "/api/recommendations/meal-plan";
+        mvc.perform(post(path).with(user(CLIENT).roles("CLIENT")).with(csrf())
+                        .contentType("application/json").content("{\"budget\":300.00}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("items.length()").value(3))
+                .andExpect(jsonPath("remaining").value(0));
+        mvc.perform(post(path).with(user(CLIENT).roles("CLIENT")).with(csrf())
+                        .contentType("application/json").content("{\"budget\":300.001}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("fields.budget").exists());
+        mvc.perform(post(path).with(user(OWNER).roles("KITCHEN")).with(csrf())
+                        .contentType("application/json").content("{\"budget\":300}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void cartBatchAddsPortionsInOneRequestAndPreservesCurrentCartOnStockFailure() throws Exception {
+        carts.add(CLIENT, new CartItemRequest(dishId, 1, false));
+        String request = """
+                {"items":[{"dishId":"%s","quantity":2,"expectedUnitPrice":100},
+                          {"dishId":"%s","quantity":1,"expectedUnitPrice":100}]}
+                """.formatted(dishId, otherDishId);
+        mvc.perform(post("/api/cart/items/batch").with(user(CLIENT).roles("CLIENT")).with(csrf())
+                        .contentType("application/json").content(request))
+                .andExpect(status().isCreated()).andExpect(jsonPath("items.length()").value(2))
+                .andExpect(jsonPath("totalPrice").value(400));
+        assertThat(carts.get(CLIENT).items()).filteredOn(item -> item.dishId().equals(dishId))
+                .singleElement().satisfies(item -> assertThat(item.quantity()).isEqualTo(3));
+
+        UUID last = dishId.compareTo(otherDishId) > 0 ? dishId : otherDishId;
+        jdbc.update("UPDATE dishes SET available_portions = 0 WHERE id = ?", last);
+        var cartBefore = carts.get(CLIENT);
+        mvc.perform(post("/api/cart/items/batch").with(user(CLIENT).roles("CLIENT")).with(csrf())
+                        .contentType("application/json").content(request))
+                .andExpect(status().isConflict()).andExpect(jsonPath("code").value("INSUFFICIENT_STOCK"));
+        assertThat(carts.get(CLIENT)).isEqualTo(cartBefore);
+    }
+
+    @Test
+    void cartBatchRequiresConfirmationAndRollsBackReplacementWhenPriceChanges() {
+        carts.add(CLIENT, new CartItemRequest(dishId, 1, false));
+        UUID another = dish(1);
+        UUID secondOwner = insertUser("meal-plan-second@example.test", "KITCHEN");
+        UUID secondKitchen = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO kitchens(id, owner_id, name, description, contacts, delivery_area, status, accepting_orders, created_at)
+                VALUES (?, ?, 'Другая', 'Описание', 'Контакты', 'Район', 'APPROVED', true, now())
+                """, secondKitchen, secondOwner);
+        jdbc.update("UPDATE dishes SET kitchen_id = ? WHERE id IN (?, ?)", secondKitchen, otherDishId, another);
+        UUID last = otherDishId.compareTo(another) > 0 ? otherDishId : another;
+        var items = List.of(otherDishId, another).stream()
+                .map(id -> new CartBatchRequest.Item(id, 1, new BigDecimal("100")))
+                .toList();
+        var mixed = List.of(items.getFirst(), new CartBatchRequest.Item(dishId, 1, new BigDecimal("100")));
+        var cartBefore = carts.get(CLIENT);
+
+        conflict("CART_BATCH_KITCHEN_MISMATCH", () -> carts.addBatch(CLIENT, new CartBatchRequest(mixed, true)));
+        conflict("CART_KITCHEN_MISMATCH", () -> carts.addBatch(CLIENT, new CartBatchRequest(items, false)));
+        jdbc.update("UPDATE dishes SET price = 101 WHERE id = ?", last);
+        conflict("MEAL_PLAN_PRICE_CHANGED", () -> carts.addBatch(CLIENT, new CartBatchRequest(items, true)));
+        assertThat(carts.get(CLIENT)).isEqualTo(cartBefore);
+
+        jdbc.update("UPDATE dishes SET price = 100 WHERE id = ?", last);
+        var updated = carts.addBatch(CLIENT, new CartBatchRequest(items, true));
+        assertThat(updated.kitchenId()).isEqualTo(secondKitchen);
+        assertThat(updated.items()).extracting(CartItemResponse::dishId).containsExactlyInAnyOrder(otherDishId, another);
     }
 
     @Test

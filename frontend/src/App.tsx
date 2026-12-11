@@ -9,6 +9,7 @@ import { NotificationsPage } from './pages/NotificationsPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { ReviewPage } from './pages/ReviewPage';
 import { PreferencesPage } from './pages/PreferencesPage';
+import { MealPlanPage } from './pages/MealPlanPage';
 import { AccountPage } from './pages/AccountPage';
 import { LoginPage, RegisterPage } from './pages/AuthPages';
 import { KitchenApplyPage } from './pages/KitchenApplyPage';
@@ -35,6 +36,7 @@ export function App() {
         <Route path="notifications" element={<RequireRole roles={['CLIENT', 'KITCHEN']}><NotificationsPage /></RequireRole>} />
         <Route path="account" element={<RequireRole roles={['CLIENT']}><AccountPage /></RequireRole>} />
         <Route path="preferences" element={<RequireRole roles={['CLIENT']}><PreferencesPage /></RequireRole>} />
+        <Route path="meal-plan" element={<RequireRole roles={['CLIENT']}><MealPlanPage /></RequireRole>} />
         <Route path="kitchen/apply" element={<RequireRole roles={['CLIENT', 'KITCHEN']}><KitchenApplyPage /></RequireRole>} />
 
         <Route path="kitchen" element={<RequireRole roles={['KITCHEN']}><KitchenOrdersPage /></RequireRole>} />

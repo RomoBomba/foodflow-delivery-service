@@ -9,9 +9,11 @@ import com.foodflow.catalog.ingredient.IngredientRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** Read contract for other modules; repositories stay inside catalog. */
 @Service
@@ -33,6 +35,10 @@ public class CatalogQueryService {
     public Optional<UUID> findKitchenIdByDishId(UUID id) { return dishes.findKitchenIdById(id); }
     public Optional<Dish> findDish(UUID id) { return dishes.findById(id); }
     public boolean dishExists(UUID id) { return dishes.existsById(id); }
+    public Map<UUID, UUID> categoryIdsByDish(Set<UUID> dishIds) {
+        return dishes.findAllById(dishIds).stream()
+                .collect(Collectors.toMap(Dish::getId, dish -> dish.getCategory().getId()));
+    }
     public Optional<Kitchen> findKitchen(UUID id) { return kitchens.findById(id); }
     public Optional<Kitchen> findOwnedKitchen(UUID ownerId) { return kitchens.findByOwnerId(ownerId); }
     public List<Kitchen> kitchens() { return kitchens.findAll(); }

@@ -14,7 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -52,32 +54,68 @@ public class CartService {
 
     @Transactional
     public CartResponse add(String email, CartItemRequest request) {
+        return addItems(email, List.of(new CartBatchRequest.Item(request.dishId(), request.quantity(), null)),
+                request.confirmReplaceKitchen());
+    }
+
+    @Transactional
+    public CartResponse addBatch(String email, CartBatchRequest request) {
+        var items = request.items().stream().sorted(Comparator.comparing(CartBatchRequest.Item::dishId)).toList();
+        if (items.stream().map(CartBatchRequest.Item::dishId).distinct().count() != items.size()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "CART_DUPLICATE_DISH", "Укажите каждое блюдо один раз");
+        }
+        return addItems(email, items, request.confirmReplaceKitchen());
+    }
+
+    private CartResponse addItems(String email, List<CartBatchRequest.Item> items, boolean confirmReplaceKitchen) {
         UUID userId = identityQueryService.getUserId(email);
-        UUID kitchenId = catalog.findKitchenIdByDishId(request.dishId())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DISH_NOT_FOUND", "Блюдо не найдено"));
+        UUID kitchenId = kitchenForDish(items.getFirst().dishId());
+        for (var item : items.subList(1, items.size())) {
+            if (!kitchenId.equals(kitchenForDish(item.dishId()))) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "CART_BATCH_KITCHEN_MISMATCH",
+                        "Добавляйте блюда каждой кухни отдельно");
+            }
+        }
         Cart cart = getOrCreateLockedCart(userId);
         Kitchen kitchen = stock.lockKitchen(kitchenId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "KITCHEN_NOT_FOUND", "Кухня не найдена"));
-        Dish dish = stock.lockDish(request.dishId())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DISH_NOT_FOUND", "Блюдо не найдено"));
-        stock.ensurePurchasable(dish, kitchen, request.quantity());
-
-        if (cart.getKitchenId() != null && !cart.getKitchenId().equals(kitchen.getId())) {
-            if (!request.confirmReplaceKitchen()) {
-                throw new ApiException(
-                        HttpStatus.CONFLICT,
-                        "CART_KITCHEN_MISMATCH",
-                        "В корзине уже есть блюда другой кухни. Подтвердите очистку корзины.",
-                        java.util.Map.of("currentKitchenId", cart.getKitchenId(), "requestedKitchenId", kitchen.getId())
-                );
+        boolean replaceKitchen = cart.getKitchenId() != null && !cart.getKitchenId().equals(kitchenId);
+        for (var item : items) {
+            Dish dish = stock.lockDish(item.dishId())
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DISH_NOT_FOUND", "Блюдо не найдено"));
+            stock.ensurePurchasable(dish, kitchen, item.quantity());
+            if (item.expectedUnitPrice() != null && item.expectedUnitPrice().compareTo(dish.getPrice()) != 0) {
+                throw new ApiException(HttpStatus.CONFLICT, "MEAL_PLAN_PRICE_CHANGED",
+                        "Цена блюда изменилась. Подберите рацион заново.", Map.of("dishId", dish.getId()));
             }
-            itemRepository.deleteByCartId(cart.getId());
+            if (replaceKitchen) {
+                if (!confirmReplaceKitchen) {
+                    throw new ApiException(
+                            HttpStatus.CONFLICT,
+                            "CART_KITCHEN_MISMATCH",
+                            "В корзине уже есть блюда другой кухни. Подтвердите очистку корзины.",
+                            Map.of("currentKitchenId", cart.getKitchenId(), "requestedKitchenId", kitchenId)
+                    );
+                }
+                itemRepository.deleteByCartId(cart.getId());
+                replaceKitchen = false;
+            }
+            addQuantity(cart, kitchen, dish, item.quantity());
         }
+        cart.setKitchenId(kitchenId);
+        cart.touch();
+        return toResponse(cart);
+    }
 
-        cart.setKitchenId(kitchen.getId());
+    private UUID kitchenForDish(UUID dishId) {
+        return catalog.findKitchenIdByDishId(dishId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DISH_NOT_FOUND", "Блюдо не найдено"));
+    }
+
+    private void addQuantity(Cart cart, Kitchen kitchen, Dish dish, int quantity) {
         CartItem existing = itemRepository.findByCartIdAndDishId(cart.getId(), dish.getId()).orElse(null);
         if (existing != null) {
-            int updatedQuantity = existing.getQuantity() + request.quantity();
+            int updatedQuantity = existing.getQuantity() + quantity;
             if (updatedQuantity > 99) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "CART_QUANTITY_LIMIT", "В корзине допускается не более 99 порций одного блюда");
             }
@@ -87,10 +125,8 @@ public class CartService {
             if (itemRepository.findAllByCartIdOrderByDishIdAsc(cart.getId()).size() >= 30) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "CART_ITEMS_LIMIT", "В корзине допускается не более 30 разных блюд");
             }
-            itemRepository.save(new CartItem(cart.getId(), dish.getId(), request.quantity(), dish.getPrice()));
+            itemRepository.save(new CartItem(cart.getId(), dish.getId(), quantity, dish.getPrice()));
         }
-        cart.touch();
-        return toResponse(cart);
     }
 
     @Transactional

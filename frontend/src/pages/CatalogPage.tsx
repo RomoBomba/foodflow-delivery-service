@@ -9,6 +9,7 @@ import { countLabel, formatMoney } from '../lib/format';
 import { useAsync, useDocumentTitle } from '../lib/hooks';
 import { useAuth } from '../state/auth';
 import { useDictionaries } from '../state/dictionaries';
+import { useOrderRefresh } from '../state/orderUpdates';
 
 const PAGE_SIZE = 20;
 
@@ -108,6 +109,10 @@ export function CatalogPage() {
         </div>
       )}
 
+      {isClient && query.page === 0 && activeFilters === 0 && (
+        <OrderHistoryShelf key={user.id} busyId={busyId} onAdd={(dish) => void add(dish)} />
+      )}
+
       <div className="toolbar">
         <button
           type="button"
@@ -190,6 +195,35 @@ export function CatalogPage() {
       </div>
       {dialog}
     </>
+  );
+}
+
+function OrderHistoryShelf({ busyId, onAdd }: { busyId: string | null; onAdd: (dish: CatalogDish) => void }) {
+  const history = useAsync(preferencesApi.orderHistory, []);
+  useOrderRefresh(history.reload);
+
+  if (!history.data?.length) {
+    return <ErrorAlert error={history.error} onRetry={history.reload} />;
+  }
+
+  return (
+    <section className="order-history-shelf" aria-labelledby="order-history-title">
+      <h2 id="order-history-title">По вашим заказам</h2>
+      <ErrorAlert error={history.error} onRetry={history.reload} />
+      <div className="cards order-history-cards">
+        {history.data.map(({ dish, score, reason }) => (
+          <DishCard
+            key={dish.id}
+            dish={dish}
+            score={score ?? undefined}
+            reason={reason === 'ORDERED_BEFORE' ? 'Вы уже заказывали' : `Из знакомой категории «${dish.category.name}»`}
+            excludedIngredients={[]}
+            busy={busyId === dish.id}
+            onAdd={() => onAdd(dish)}
+          />
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -309,7 +343,14 @@ function Filters({
   );
 }
 
-function DishCard({ dish, score, excludedIngredients, busy, onAdd }: { dish: CatalogDish; score?: number; excludedIngredients: string[]; busy: boolean; onAdd: () => void }) {
+function DishCard({ dish, score, reason, excludedIngredients, busy, onAdd }: {
+  dish: CatalogDish;
+  score?: number;
+  reason?: string;
+  excludedIngredients: string[];
+  busy: boolean;
+  onAdd: () => void;
+}) {
   const excluded = excludedIngredients.length > 0;
   return (
     <article className={`card${dish.available ? '' : ' off'}`}>
@@ -327,6 +368,7 @@ function DishCard({ dish, score, excludedIngredients, busy, onAdd }: { dish: Cat
       <div className="body">
         <h3><Link className="card-link" to={`/dishes/${dish.id}`}>{dish.name}</Link></h3>
         <div className="kitchen">{dish.kitchenName}</div>
+        {reason && <div className="small order-history-reason">{reason}</div>}
         <div className="facts">
           {dish.weightGrams} г · {dish.kcalPerPortion} ккал ·{' '}
           {dish.available ? (

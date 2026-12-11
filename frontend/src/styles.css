@@ -120,6 +120,27 @@ main.page { padding: 28px 32px 48px; max-width: 1440px; margin: 0 auto; }
 .panel > h2 { font-size: 18px; margin-bottom: 14px; }
 .panel h3 { font-size: 15px; margin-bottom: 10px; }
 .panel.soft { background: var(--surface-2); box-shadow: none; }
+
+.meal-plan-heading { margin-bottom: 0; }
+.meal-plan-budget { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
+.meal-plan-budget .field { flex: 1 1 215px; max-width: 320px; }
+.meal-plan-budget .btn { align-self: flex-start; margin-top: 23px; }
+.meal-plan-totals { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.meal-plan-totals span { color: var(--muted); }
+.meal-plan-totals b { color: var(--text); margin-left: 4px; white-space: nowrap; }
+.meal-plan-days { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.meal-plan-day { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.meal-plan-day > h2 { margin: 0; overflow-wrap: anywhere; }
+.meal-plan-day-actions { margin-top: auto; padding-top: 8px; }
+.meal-plan-kitchen, .meal-plan-option { padding: 12px 0; }
+.meal-plan-kitchen + .meal-plan-kitchen, .meal-plan-option + .meal-plan-option { border-top: 1px solid var(--line); }
+@media (max-width: 720px) {
+  .meal-plan-days { grid-template-columns: 1fr; }
+}
+@media (max-width: 480px) {
+  .meal-plan-budget .field { max-width: none; }
+  .meal-plan-budget .btn { margin-top: 0; }
+}
 .divider { height: 1px; background: var(--line); margin: 14px 0; border: 0; }
 
 /* ---------- Кнопки и поля ---------- */
@@ -227,6 +248,16 @@ button.chip { cursor: pointer; }
 .reco .t { font-weight: 700; color: var(--accent-dark); }
 .reco .d { color: var(--accent-dark); font-size: 13px; }
 .reco .btn { margin-left: auto; }
+
+.order-history-shelf { margin-bottom: 20px; }
+.order-history-shelf h2 { font-size: 19px; margin-bottom: 12px; }
+.cards.order-history-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.order-history-cards .card .photo { height: 110px; }
+.order-history-reason { color: var(--accent-dark); }
+@media (max-width: 600px) {
+  .cards.order-history-cards { grid-template-columns: 1fr; }
+  .order-history-cards .card .photo { height: auto; }
+}
 .filters-toggle { display: none; }
 
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px; }

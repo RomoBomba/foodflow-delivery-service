@@ -1,6 +1,7 @@
 import { api } from './client';
 import type {
   Cart,
+  CartBatchItem,
   CatalogDish,
   CatalogQuery,
   Compatibility,
@@ -10,11 +11,13 @@ import type {
   KitchenApproval,
   KitchenDish,
   KitchenStatus,
+  MealPlan,
   NamedRef,
   NotificationChannels,
   NotificationFeed,
   Order,
   OrderCreateRequest,
+  OrderHistoryRecommendation,
   OrderStatus,
   Page,
   PaymentCard,
@@ -68,14 +71,27 @@ export const preferencesApi = {
   save: (request: PreferencesRequest) => api<Preferences>('/api/preferences', { method: 'PUT', json: request }),
   recommendations: (page = 0, size = 100, dishIds?: UUID[]) =>
     api<RecommendationPage>('/api/recommendations', { query: { page, size, dishIds: dishIds?.join(',') } }),
+  orderHistory: () => api<OrderHistoryRecommendation[]>('/api/recommendations/order-history'),
   compatibility: (dishId: UUID) =>
     api<Compatibility>(`/api/recommendations/dishes/${id(dishId)}/compatibility`),
+};
+
+export const mealPlanApi = {
+  generate: (budget: number) =>
+    api<MealPlan>('/api/recommendations/meal-plan', { method: 'POST', json: { budget } }),
+  alternatives: (plan: MealPlan, day: number) =>
+    api<MealPlan[]>('/api/recommendations/meal-plan/alternatives', {
+      method: 'POST',
+      json: { budget: plan.budget, dishIds: plan.items.map(({ dish }) => dish.id), day },
+    }),
 };
 
 export const cartApi = {
   get: () => api<Cart>('/api/cart'),
   add: (dishId: UUID, quantity: number, confirmReplaceKitchen = false) =>
     api<Cart>('/api/cart/items', { method: 'POST', json: { dishId, quantity, confirmReplaceKitchen } }),
+  addBatch: (items: CartBatchItem[], confirmReplaceKitchen = false) =>
+    api<Cart>('/api/cart/items/batch', { method: 'POST', json: { items, confirmReplaceKitchen } }),
   setQuantity: (dishId: UUID, quantity: number) =>
     api<Cart>(`/api/cart/items/${id(dishId)}`, { method: 'PATCH', json: { quantity } }),
   remove: (dishId: UUID) => api<Cart>(`/api/cart/items/${id(dishId)}`, { method: 'DELETE' }),

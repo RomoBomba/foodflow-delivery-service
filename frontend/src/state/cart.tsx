@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { isApiError } from '../api/client';
 import { cartApi } from '../api/endpoints';
-import type { Cart, UUID } from '../api/types';
+import type { Cart, CartBatchItem, UUID } from '../api/types';
 import { useAuth } from './auth';
 
 export const EMPTY_CART: Cart = {
@@ -23,6 +23,7 @@ interface CartContextValue {
   refresh: () => Promise<Cart>;
   /** POST прибавляет количество; при 409 CART_KITCHEN_MISMATCH нужен явный повтор с confirm. */
   add: (dishId: UUID, quantity: number, confirmReplaceKitchen?: boolean) => Promise<AddResult>;
+  addBatch: (items: CartBatchItem[], confirmReplaceKitchen?: boolean) => Promise<AddResult>;
   setQuantity: (dishId: UUID, quantity: number) => Promise<Cart>;
   remove: (dishId: UUID) => Promise<Cart>;
   clear: () => Promise<void>;
@@ -50,10 +51,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     refresh().catch(() => undefined);
   }, [enabled, user?.id, refresh]);
 
-  const add = useCallback(
-    async (dishId: UUID, quantity: number, confirmReplaceKitchen = false): Promise<AddResult> => {
+  const applyAddition = useCallback(
+    async (request: () => Promise<Cart>): Promise<AddResult> => {
       try {
-        const next = await cartApi.add(dishId, quantity, confirmReplaceKitchen);
+        const next = await request();
         setCart(next);
         return { status: 'added', cart: next };
       } catch (error) {
@@ -65,6 +66,18 @@ export function CartProvider({ children }: { children: ReactNode }) {
       }
     },
     [refresh],
+  );
+
+  const add = useCallback(
+    (dishId: UUID, quantity: number, confirmReplaceKitchen = false) =>
+      applyAddition(() => cartApi.add(dishId, quantity, confirmReplaceKitchen)),
+    [applyAddition],
+  );
+
+  const addBatch = useCallback(
+    (items: CartBatchItem[], confirmReplaceKitchen = false) =>
+      applyAddition(() => cartApi.addBatch(items, confirmReplaceKitchen)),
+    [applyAddition],
   );
 
   const setQuantity = useCallback(async (dishId: UUID, quantity: number) => {
@@ -91,12 +104,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
       portions: cart.items.reduce((sum, item) => sum + item.quantity, 0),
       refresh,
       add,
+      addBatch,
       setQuantity,
       remove,
       clear,
       replace: setCart,
     }),
-    [cart, enabled, refresh, add, setQuantity, remove, clear],
+    [cart, enabled, refresh, add, addBatch, setQuantity, remove, clear],
   );
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

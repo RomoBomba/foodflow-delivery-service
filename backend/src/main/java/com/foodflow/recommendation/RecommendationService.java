@@ -11,6 +11,7 @@ import com.foodflow.common.ApiException;
 import com.foodflow.feedback.ReviewQueryService;
 import com.foodflow.feedback.ReviewSummaryResponse;
 import com.foodflow.identity.IdentityQueryService;
+import com.foodflow.ordering.OrderQueryService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,27 +21,39 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.ToLongFunction;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 public class RecommendationService {
+    private static final int ORDER_HISTORY_SUGGESTION_LIMIT = 4;
+    private static final Comparator<RecommendationDishResponse> BY_PROFILE_SCORE = Comparator
+            .comparing(RecommendationDishResponse::score, Comparator.nullsLast(Comparator.reverseOrder()));
+
     private final PreferenceRepository preferenceRepository;
     private final CatalogQueryService catalog;
     private final IdentityQueryService identityQueryService;
     private final ReviewQueryService reviewQueryService;
+    private final OrderQueryService orderQueryService;
 
     public RecommendationService(
             PreferenceRepository preferenceRepository,
             CatalogQueryService catalog,
             IdentityQueryService identityQueryService,
-            ReviewQueryService reviewQueryService
+            ReviewQueryService reviewQueryService,
+            OrderQueryService orderQueryService
     ) {
         this.preferenceRepository = preferenceRepository;
         this.catalog = catalog;
         this.identityQueryService = identityQueryService;
         this.reviewQueryService = reviewQueryService;
+        this.orderQueryService = orderQueryService;
     }
 
     @Transactional(readOnly = true)
@@ -51,7 +64,7 @@ public class RecommendationService {
     @Transactional(readOnly = true)
     public RecommendationResponse recommend(String email, int page, int size, Set<UUID> dishIds) {
         validatePage(page, size);
-        Ranking ranking = rank(email, null, null, null, null, false);
+        Ranking ranking = rank(identityQueryService.getUserId(email), null, null, null, null, false, dish -> true);
         if (dishIds != null) {
             ranking = new Ranking(ranking.scoringEnabled(), ranking.dishes().stream()
                     .filter(item -> dishIds.contains(item.dish().id())).toList());
@@ -64,6 +77,51 @@ public class RecommendationService {
                 ranking.scoringEnabled() ? null : "Заполните предпочтения, чтобы получить персональный рейтинг блюд.",
                 ranking.dishes().subList(from, to)
         );
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrderHistoryRecommendation> recommendFromOrderHistory(String email) {
+        UUID userId = identityQueryService.getUserId(email);
+        var orders = orderQueryService.recentCompletedDishesByOrder(userId);
+        if (orders.isEmpty()) return List.of();
+
+        var dishFrequency = orders.stream().flatMap(Set::stream)
+                .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+        var categoriesByDish = catalog.categoryIdsByDish(dishFrequency.keySet());
+        var categoryFrequency = orders.stream()
+                .flatMap(order -> order.stream().map(categoriesByDish::get).filter(Objects::nonNull).distinct())
+                .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+
+        var matches = rank(userId, null, null, null, null, true, dish ->
+                dishFrequency.containsKey(dish.getId()) || categoryFrequency.containsKey(dish.getCategory().getId())
+        ).dishes();
+        var orderedBefore = matches.stream()
+                .filter(item -> dishFrequency.containsKey(item.dish().id()))
+                .sorted(byHistoryFrequency(item -> dishFrequency.get(item.dish().id())))
+                .toList();
+        var similar = matches.stream()
+                .filter(item -> !dishFrequency.containsKey(item.dish().id()))
+                .sorted(byHistoryFrequency(item -> categoryFrequency.get(item.dish().category().id())))
+                .toList();
+
+        // Give repeat orders and discovery equal space, then fill any unused slots from the other group.
+        int repeatLimit = Math.min(orderedBefore.size(),
+                Math.max(ORDER_HISTORY_SUGGESTION_LIMIT / 2, ORDER_HISTORY_SUGGESTION_LIMIT - similar.size()));
+        return Stream.concat(
+                orderedBefore.stream().limit(repeatLimit).map(item -> new OrderHistoryRecommendation(
+                        item.dish(), item.score(), OrderHistoryRecommendation.Reason.ORDERED_BEFORE)),
+                similar.stream().limit(ORDER_HISTORY_SUGGESTION_LIMIT - repeatLimit).map(item -> new OrderHistoryRecommendation(
+                        item.dish(), item.score(), OrderHistoryRecommendation.Reason.SIMILAR_CATEGORY))
+        ).toList();
+    }
+
+    private static Comparator<RecommendationDishResponse> byHistoryFrequency(
+            ToLongFunction<RecommendationDishResponse> frequency
+    ) {
+        return BY_PROFILE_SCORE
+                .thenComparing(Comparator.comparingLong(frequency).reversed())
+                .thenComparing(item -> item.dish().price())
+                .thenComparing(item -> item.dish().id());
     }
 
     /** Applies the same personalised score as recommendations while preserving catalog filters and response shape. */
@@ -79,7 +137,8 @@ public class RecommendationService {
             int size
     ) {
         validatePage(page, size);
-        Ranking ranking = rank(email, kitchenId, categoryId, minPrice, maxPrice, availableOnly);
+        Ranking ranking = rank(identityQueryService.getUserId(email), kitchenId, categoryId, minPrice, maxPrice,
+                availableOnly, dish -> true);
         List<RecommendationDishResponse> ordered = new ArrayList<>(ranking.dishes());
         if (!ranking.scoringEnabled()) {
             // With an empty preference profile the specification calls for the ordinary catalog, not an invented score.
@@ -115,15 +174,19 @@ public class RecommendationService {
         return new DishCompatibilityResponse(dishId, true, null, null);
     }
 
+    List<RecommendationDishResponse> mealPlanCandidates(String email, BigDecimal budget) {
+        return rank(identityQueryService.getUserId(email), null, null, null, budget, true, dish -> true).dishes();
+    }
+
     private Ranking rank(
-            String email,
+            UUID userId,
             UUID kitchenId,
             UUID categoryId,
             BigDecimal minPrice,
             BigDecimal maxPrice,
-            boolean availableOnly
+            boolean availableOnly,
+            Predicate<Dish> candidate
     ) {
-        UUID userId = identityQueryService.getUserId(email);
         Preference preference = preferenceRepository.findById(userId).orElse(null);
         Set<UUID> excluded = preference == null ? Set.of() : preference.getExcludedIngredientIds();
         Map<UUID, Kitchen> kitchens = catalog.kitchens().stream()
@@ -139,7 +202,8 @@ public class RecommendationService {
                             && (minPrice == null || dish.getPrice().compareTo(minPrice) >= 0)
                             && (maxPrice == null || dish.getPrice().compareTo(maxPrice) <= 0)
                             && (!availableOnly || (kitchen.isAcceptingOrders() && dish.getAvailablePortions() > 0))
-                            && dish.getIngredients().stream().map(Ingredient::getId).noneMatch(excluded::contains);
+                            && dish.getIngredients().stream().map(Ingredient::getId).noneMatch(excluded::contains)
+                            && candidate.test(dish);
                 })
                 .toList();
 
@@ -156,9 +220,7 @@ public class RecommendationService {
             ));
         }
         if (scoringEnabled) {
-            scored.sort(Comparator
-                    .comparing(RecommendationDishResponse::score, Comparator.nullsLast(Comparator.reverseOrder()))
-                    .thenComparing(item -> item.dish().id()));
+            scored.sort(BY_PROFILE_SCORE.thenComparing(item -> item.dish().id()));
         } else {
             scored.sort(Comparator.comparing(item -> item.dish().id()));
         }
