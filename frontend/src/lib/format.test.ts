@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatMoney, formatRating, plural, shortOrderNumber } from './format';
+import { countLabel, formatMoney, formatRating, plural, shortOrderNumber } from './format';
 
 describe('format', () => {
   it('склоняет существительные', () => {
@@ -25,5 +25,26 @@ describe('format', () => {
 
   it('сокращает UUID заказа', () => {
     expect(shortOrderNumber('7f3c9a12-4e6b-4d1a-9c55-2b8e0f61a3d4')).toBe('…61a3d4');
+  });
+
+  it('склоняет существительные на граничных значениях (2/22, 0, 12–14, 100)', () => {
+    expect(plural(2, ['блюдо', 'блюда', 'блюд'])).toBe('блюда');
+    expect(plural(22, ['блюдо', 'блюда', 'блюд'])).toBe('блюда');
+    expect(plural(0, ['блюдо', 'блюда', 'блюд'])).toBe('блюд');
+    expect(plural(100, ['блюдо', 'блюда', 'блюд'])).toBe('блюд');
+    expect(plural(12, ['блюдо', 'блюда', 'блюд'])).toBe('блюд');
+    expect(plural(14, ['блюдо', 'блюда', 'блюд'])).toBe('блюд');
+  });
+
+  it('собирает «число + форма слова» через countLabel', () => {
+    expect(countLabel(1, ['блюдо', 'блюда', 'блюд'])).toBe('1 блюдо');
+    expect(countLabel(3, ['блюдо', 'блюда', 'блюд'])).toBe('3 блюда');
+    expect(countLabel(11, ['блюдо', 'блюда', 'блюд'])).toBe('11 блюд');
+  });
+
+  it('сокращает номер заказа только когда он длиннее 6 символов', () => {
+    expect(shortOrderNumber('abc123')).toBe('abc123');
+    expect(shortOrderNumber('1234567')).toBe('…234567');
+    expect(shortOrderNumber('ab-cd-ef-gh')).toBe('…cdefgh');
   });
 });

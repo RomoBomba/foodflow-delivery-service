@@ -29,4 +29,26 @@ describe('таймер этапов заказа', () => {
     expect(formatElapsed(630)).toBe('10:30');
     expect(formatElapsed(-1)).toBe('00:00');
   });
+  it('форматирует граничные значения длительности', () => {
+    expect(formatElapsed(0)).toBe('00:00');
+    expect(formatElapsed(59)).toBe('00:59');
+    expect(formatElapsed(60)).toBe('01:00');
+    expect(formatElapsed(3600)).toBe('1:00:00');
+    expect(formatElapsed(3660)).toBe('1:01:00');
+  });
+  it('не строит длительности для одиночной записи истории', () => {
+    expect(transitionDurations([history[0]!]).size).toBe(0);
+  });
+  it('пропускает разрыв в цепочке переходов', () => {
+    const broken: OrderHistoryEntry[] = [
+      history[0]!,
+      history[1]!,
+      { id: 'gap', fromStatus: 'CREATED', toStatus: 'DELIVERING', actorId: 'kitchen', reason: null, createdAt: '2026-11-06T10:03:00Z' },
+      history[2]!,
+    ];
+    const durations = transitionDurations(broken);
+    expect(durations.get('preparing')).toBe(120);
+    expect(durations.has('gap')).toBe(false);
+    expect(durations.has('delivery')).toBe(false);
+  });
 });
