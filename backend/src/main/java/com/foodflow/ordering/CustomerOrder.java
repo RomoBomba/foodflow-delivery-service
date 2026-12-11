@@ -15,6 +15,7 @@ import jakarta.persistence.Version;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 @Entity
@@ -48,6 +49,13 @@ public class CustomerOrder {
 
     @OneToOne(mappedBy = "order", cascade = CascadeType.PERSIST, fetch = FetchType.LAZY)
     private OrderPayment payment;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "delivery_route", length = 32)
+    private DemoDeliveryRoute deliveryRoute;
+
+    @Column(name = "delivery_started_at")
+    private Instant deliveryStartedAt;
 
     @Column(length = 500)
     private String comment;
@@ -112,6 +120,8 @@ public class CustomerOrder {
     public String getPhone() { return phone; }
     public PaymentMethod getPaymentMethod() { return paymentMethod; }
     OrderPayment getPayment() { return payment; }
+    DemoDeliveryRoute getDeliveryRoute() { return deliveryRoute; }
+    Instant getDeliveryStartedAt() { return deliveryStartedAt; }
     public String getComment() { return comment; }
     public OrderStatus getStatus() { return status; }
     public BigDecimal getTotalPrice() { return totalPrice; }
@@ -124,6 +134,10 @@ public class CustomerOrder {
         this.status = status;
         this.cancellationReason = reason;
         this.updatedAt = Instant.now();
+        if (status == OrderStatus.DELIVERING && deliveryStartedAt == null) {
+            deliveryRoute = DemoDeliveryRoute.DISTRICT_V1;
+            deliveryStartedAt = updatedAt.truncatedTo(ChronoUnit.MICROS);
+        }
         if (status == OrderStatus.CANCELLED && payment != null) {
             payment.refund(updatedAt);
         }

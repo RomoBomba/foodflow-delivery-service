@@ -22,6 +22,7 @@ export function KitchenProfilePage() {
         <dl className="kv">
           <dt>Описание</dt><dd style={{ whiteSpace: 'pre-line' }}>{k.description}</dd>
           <dt>Контакты</dt><dd>{k.contacts}</dd>
+          {k.pickupAddress && <><dt>Адрес кухни</dt><dd>{k.pickupAddress}</dd></>}
           <dt>Район доставки</dt><dd>{k.deliveryArea}</dd>
           <dt>Приём заказов</dt><dd>{k.acceptingOrders ? 'открыт' : 'закрыт'}</dd>
           <dt>Заявка подана</dt><dd>{formatDateTime(k.createdAt)}</dd>

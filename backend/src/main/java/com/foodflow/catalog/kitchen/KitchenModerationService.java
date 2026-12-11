@@ -1,5 +1,6 @@
 package com.foodflow.catalog.kitchen;
 
+import com.foodflow.common.ApiException;
 import com.foodflow.identity.IdentityQueryService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -27,23 +28,31 @@ public class KitchenModerationService {
     public List<KitchenResponse> findByStatus(KitchenStatus status) {
         return repository.findAllByStatusOrderByCreatedAtAsc(status)
                 .stream()
-                .map(KitchenResponse::from)
+                .map(KitchenResponse::fromForModeration)
                 .toList();
     }
 
     @Transactional
     public KitchenResponse approve(
             UUID kitchenId,
-            String moderatorEmail
+            String moderatorEmail,
+            KitchenApprovalRequest request
     ) {
         Kitchen kitchen = getLocked(kitchenId);
         requireStatus(kitchen, KitchenStatus.PENDING);
+        if (request == null || !request.complete()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "KITCHEN_CHECKLIST_REQUIRED", "Подтвердите все пункты проверки кухни");
+        }
+        if (kitchen.getPickupAddress() == null
+                && (request.legacyPickupAddress() == null || request.legacyPickupAddress().isBlank())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "KITCHEN_ADDRESS_REQUIRED", "Укажите проверенный адрес кухни");
+        }
 
         UUID moderatorId =
                 identityQueryService.getUserId(moderatorEmail);
 
         identityQueryService.grantKitchenRole(kitchen.getOwnerId());
-        kitchen.approve(moderatorId);
+        kitchen.approve(moderatorId, request.legacyPickupAddress());
 
         return KitchenResponse.from(kitchen);
     }

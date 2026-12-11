@@ -98,7 +98,10 @@ class SchemaUpgradeTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM order_payments", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT first_name FROM users WHERE id = ?", String.class, user)).isNull();
         assertThat(jdbc.queryForObject("SELECT last_name FROM users WHERE id = ?", String.class, user)).isNull();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class)).isEqualTo(16);
+        assertThat(jdbc.queryForObject("SELECT pickup_address FROM kitchens WHERE id = ?", String.class, kitchen)).isNull();
+        assertThat(jdbc.queryForObject("SELECT accepting_orders FROM kitchens WHERE id = ?", Boolean.class, kitchen)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM orders WHERE delivery_started_at IS NOT NULL", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class)).isEqualTo(17);
     }
 
     private void insertReview(JdbcTemplate jdbc, UUID order, UUID item, UUID user, UUID dish, boolean visible) {

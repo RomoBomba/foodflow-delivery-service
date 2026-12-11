@@ -28,6 +28,15 @@ public class Kitchen {
     @Column(name = "delivery_area", nullable = false, length = 200)
     private String deliveryArea;
 
+    @Column(name = "pickup_address", length = 240)
+    private String pickupAddress;
+
+    @Column(name = "verified_by")
+    private UUID verifiedBy;
+
+    @Column(name = "verified_at")
+    private Instant verifiedAt;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private KitchenStatus status;
@@ -56,6 +65,7 @@ public class Kitchen {
         this.description = request.description().strip();
         this.contacts = request.contacts().strip();
         this.deliveryArea = request.deliveryArea().strip();
+        this.pickupAddress = request.pickupAddress().strip();
         this.status = KitchenStatus.PENDING;
         this.acceptingOrders = false;
         this.createdAt = Instant.now();
@@ -97,9 +107,26 @@ public class Kitchen {
         return createdAt;
     }
 
-    void approve(UUID moderatorId) {
+    public String getPickupAddress() {
+        return pickupAddress;
+    }
+
+    public UUID getVerifiedBy() {
+        return verifiedBy;
+    }
+
+    public Instant getVerifiedAt() {
+        return verifiedAt;
+    }
+
+    void approve(UUID moderatorId, String legacyPickupAddress) {
+        if (pickupAddress == null) {
+            pickupAddress = legacyPickupAddress.strip();
+        }
         this.status = KitchenStatus.APPROVED;
         recordModeration(moderatorId, null);
+        this.verifiedBy = moderatorId;
+        this.verifiedAt = moderatedAt;
     }
 
     void reject(UUID moderatorId, String reason) {

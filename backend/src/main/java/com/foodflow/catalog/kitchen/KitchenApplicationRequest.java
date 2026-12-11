@@ -19,7 +19,11 @@ public record KitchenApplicationRequest(
 
         @NotBlank
         @Size(max = 200)
-        String deliveryArea
+        String deliveryArea,
+
+        @NotBlank
+        @Size(max = 240)
+        String pickupAddress
 
 ) {
 }

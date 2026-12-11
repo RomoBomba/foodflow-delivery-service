@@ -25,13 +25,11 @@ export function Layout() {
 
   useEffect(() => setOpen(false), [user?.id, user?.role]);
 
-  const client = user?.role === 'CLIENT' ? user : null;
+  const isClient = user?.role === 'CLIENT';
   let nav: NavItem[] = [{ to: '/', label: 'Каталог', end: true }];
-  if (client) {
-    const profileName = [client.firstName, client.lastName].filter(Boolean).join(' ');
+  if (isClient) {
     nav = [
       ...nav,
-      { to: '/account', label: profileName || client.email, end: true },
       { to: '/orders', label: 'Мои заказы' },
       { to: '/notifications', label: 'Уведомления' },
       { to: '/preferences', label: 'Предпочтения' },
@@ -71,7 +69,7 @@ export function Layout() {
           {item.to === '/notifications' && unreadCount > 0 && <span className="badge">{unreadLabel}</span>}
         </NavLink>
       ))}
-      {user && !client && (
+      {user && !isClient && (
         <button type="button" className="btn ghost sm mobile-logout" onClick={onLogout} style={{ justifyContent: 'flex-start' }}>
           Выйти ({user.email})
         </button>
@@ -95,11 +93,11 @@ export function Layout() {
   return (
     <>
       <a className="skip-link" href="#main">Перейти к содержимому</a>
-      <header className={`topbar${client ? ' client-topbar' : ''}${open ? ' open' : ''}`}>
+      <header className={`topbar${isClient ? ' client-topbar' : ''}${open ? ' open' : ''}`}>
         <Link to={user?.role === 'KITCHEN' ? '/kitchen' : user?.role === 'ADMIN' ? '/admin' : '/'} className="logo" aria-label="FoodFlow — на главную">
           <i aria-hidden="true">F</i>FoodFlow
         </Link>
-        {!client && navigation}
+        {!isClient && navigation}
         <div className="right">
           {cartEnabled && (
             <NavLink to="/cart" className={({ isActive }) => `cart-btn${isActive ? ' active' : ''}`} aria-label={`Корзина: ${countLabel(portions, ['порция', 'порции', 'порций'])}`}>
@@ -107,7 +105,7 @@ export function Layout() {
               {portions > 0 && <span className="badge">{portions}</span>}
             </NavLink>
           )}
-          {client ? (
+          {isClient ? (
             <>
               {menuToggle}
               <NavLink className="btn sm account-link" to="/account" end>
@@ -132,7 +130,7 @@ export function Layout() {
             </>
           )}
         </div>
-        {client && navigation}
+        {isClient && navigation}
       </header>
       <main className="page" id="main" tabIndex={-1}>
         <Outlet />

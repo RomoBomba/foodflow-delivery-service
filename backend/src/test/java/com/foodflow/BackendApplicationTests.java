@@ -193,7 +193,7 @@ class BackendApplicationTests {
     @Test
     void cleanDatabaseMigratesAndValidatesSchema() {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class))
-                .isEqualTo(16);
+                .isEqualTo(17);
         assertThat(count("categories")).isPositive();
         assertThat(count("ingredients")).isPositive();
     }
@@ -882,12 +882,28 @@ class BackendApplicationTests {
     void kitchenApplicationApprovalAndDishManagementWorkWithoutSql() throws Exception {
         String json = mvc.perform(post("/api/kitchens").with(user(OTHER).roles("CLIENT")).with(csrf())
                         .contentType("application/json").content("""
-                                {"name":"Новая кухня","description":"Домашние блюда","contacts":"79991234567","deliveryArea":"Центр"}
+                                {"name":"Новая кухня","description":"Домашние блюда","contacts":"79991234567","deliveryArea":"Центр","pickupAddress":"Учебная улица, дом 1"}
                                 """))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         String id = com.jayway.jsonpath.JsonPath.read(json, "$.id");
-        mvc.perform(post("/api/admin/kitchens/" + id + "/approve").with(user(ADMIN).roles("ADMIN")).with(csrf()))
-                .andExpect(status().isOk()).andExpect(jsonPath("status").value("APPROVED"));
+        var admin = user(ADMIN).roles("ADMIN");
+        String approve = "/api/admin/kitchens/" + id + "/approve";
+        mvc.perform(post(approve).with(admin).with(csrf()).contentType("application/json")
+                        .content("{\"kitchenDetailsVerified\":true,\"contactsVerified\":false,\"deliveryAreaVerified\":true}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("code").value("KITCHEN_CHECKLIST_REQUIRED"));
+        assertThat(jdbc.queryForObject("SELECT role FROM users WHERE email_normalized = ?", String.class, OTHER)).isEqualTo("CLIENT");
+        mvc.perform(post(approve).with(admin).with(csrf()).contentType("application/json")
+                        .content("""
+                                {"kitchenDetailsVerified":true,"contactsVerified":true,"deliveryAreaVerified":true,
+                                 "legacyPickupAddress":"Другой адрес, дом 9"}
+                                """))
+                .andExpect(status().isOk()).andExpect(jsonPath("status").value("APPROVED"))
+                .andExpect(jsonPath("pickupAddress").value("Учебная улица, дом 1"))
+                .andExpect(jsonPath("verifiedAt").isNotEmpty());
+        mvc.perform(get("/api/admin/kitchens").param("status", "APPROVED").with(admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[?(@.id == '%s')].verifiedBy".formatted(id))
+                        .value(org.hamcrest.Matchers.contains(jdbc.queryForObject(
+                                "SELECT id::text FROM users WHERE email_normalized = ?", String.class, ADMIN))));
         assertThat(jdbc.queryForObject("SELECT role FROM users WHERE email_normalized = ?", String.class, OTHER)).isEqualTo("KITCHEN");
         var owner = user(OTHER).roles("KITCHEN");
         mvc.perform(patch("/api/kitchens/me/availability").with(owner).with(csrf())
@@ -905,6 +921,86 @@ class BackendApplicationTests {
                 .andExpect(status().isOk()).andExpect(jsonPath("price").value(150));
         mvc.perform(delete("/api/kitchens/me/dishes/" + createdId).with(owner).with(csrf())).andExpect(status().isNoContent());
         mvc.perform(get("/api/dishes/" + createdId)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void checksAddressForNewAndLegacyKitchenApplications() throws Exception {
+        mvc.perform(post("/api/kitchens").with(user(OTHER).roles("CLIENT")).with(csrf())
+                        .contentType("application/json")
+                        .content("""
+                                {"name":"Кухня","description":"Домашние блюда","contacts":"79991234567","deliveryArea":"Центр"}
+                                """))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fields.pickupAddress").exists());
+
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO kitchens(id, owner_id, name, description, contacts, delivery_area, status, accepting_orders, created_at)
+                SELECT ?, id, 'Старая заявка', 'Описание', 'legacy@example.test', 'Район', 'PENDING', false, now()
+                FROM users WHERE email_normalized = ?
+                """, id, OTHER);
+        var approval = post("/api/admin/kitchens/" + id + "/approve").with(user(ADMIN).roles("ADMIN")).with(csrf())
+                .contentType("application/json");
+        mvc.perform(approval.content("""
+                        {"kitchenDetailsVerified":true,"contactsVerified":true,"deliveryAreaVerified":true}
+                        """))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("code").value("KITCHEN_ADDRESS_REQUIRED"));
+        mvc.perform(approval.content("""
+                        {"kitchenDetailsVerified":true,"contactsVerified":true,"deliveryAreaVerified":true,
+                         "legacyPickupAddress":"Учебный переулок, дом 5"}
+                        """))
+                .andExpect(status().isOk()).andExpect(jsonPath("pickupAddress").value("Учебный переулок, дом 5"));
+    }
+
+    @Test
+    void demoDeliveryPersistsAcrossReadsAndIsPrivate() throws Exception {
+        var order = checkout(CLIENT, "delivery-demo");
+        var preparing = orders.changeStatusByKitchen(OWNER, order.id(),
+                new OrderStatusRequest(OrderStatus.PREPARING, order.version(), null));
+        assertThat(preparing.delivery()).isNull();
+
+        var started = orders.changeStatusByKitchen(OWNER, order.id(),
+                new OrderStatusRequest(OrderStatus.DELIVERING, preparing.version(), null));
+        var delivery = started.delivery();
+        assertThat(delivery.routeId()).isEqualTo("DISTRICT_V1");
+        assertThat(delivery.durationSeconds()).isEqualTo(50);
+        assertThat(delivery.route()).hasSize(7);
+        var attempt = new OrderStatusRequest(OrderStatus.DELIVERING, preparing.version(), null);
+        conflict("ORDER_VERSION_CONFLICT", () -> orders.changeStatusByKitchen(OWNER, order.id(), attempt));
+        assertThat(orders.getMine(CLIENT, order.id()).delivery()).isEqualTo(delivery);
+        assertThat(orders.getKitchenOrders(OWNER).getFirst().delivery()).isEqualTo(delivery);
+
+        mvc.perform(get("/api/orders/" + order.id()).with(user(OTHER).roles("CLIENT")))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/orders/" + order.id()).with(user(CLIENT).roles("CLIENT")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.delivery.routeId").value("DISTRICT_V1"))
+                .andExpect(jsonPath("$.delivery.route.length()").value(7));
+        var completed = orders.changeStatusByKitchen(OWNER, order.id(),
+                new OrderStatusRequest(OrderStatus.COMPLETED, started.version(), null));
+        assertThat(completed.delivery()).isEqualTo(delivery);
+        assertThat(reservationStatus(order)).isEqualTo("CONSUMED");
+    }
+
+    @Test
+    void unavailableDeliveryStorageRollsBackDispatchAndAllowsRetry() {
+        var order = checkout(CLIENT, "delivery-retry");
+        var preparing = orders.changeStatusByKitchen(OWNER, order.id(),
+                new OrderStatusRequest(OrderStatus.PREPARING, order.version(), null));
+        var dispatch = new OrderStatusRequest(OrderStatus.DELIVERING, preparing.version(), null);
+        jdbc.execute("ALTER TABLE orders ADD CONSTRAINT test_unavailable_delivery CHECK (delivery_started_at IS NULL)");
+        try {
+            assertThatThrownBy(() -> orders.changeStatusByKitchen(OWNER, order.id(), dispatch))
+                    .isInstanceOf(RuntimeException.class).hasStackTraceContaining("test_unavailable_delivery");
+            var unchanged = orders.getMine(CLIENT, order.id());
+            assertThat(unchanged.status()).isEqualTo(OrderStatus.PREPARING);
+            assertThat(unchanged.version()).isEqualTo(preparing.version());
+            assertThat(unchanged.delivery()).isNull();
+            assertThat(unchanged.history()).hasSize(2);
+            assertThat(reservationStatus(order)).isEqualTo("ACTIVE");
+            assertThat(count("order_notifications")).isEqualTo(2);
+        } finally {
+            jdbc.execute("ALTER TABLE orders DROP CONSTRAINT test_unavailable_delivery");
+        }
+        assertThat(orders.changeStatusByKitchen(OWNER, order.id(), dispatch).delivery()).isNotNull();
     }
 
     @Test
@@ -1219,7 +1315,7 @@ class BackendApplicationTests {
     void kitchenRejectsInvalidContacts(String contacts) throws Exception {
         mvc.perform(post("/api/kitchens").with(user(CLIENT).roles("CLIENT")).with(csrf())
                         .contentType("application/json").content("""
-                                {"name":"Кухня","description":"Домашние блюда","contacts":"%s","deliveryArea":"Центр"}
+                                {"name":"Кухня","description":"Домашние блюда","contacts":"%s","deliveryArea":"Центр","pickupAddress":"Учебная улица, дом 1"}
                                 """.formatted(contacts)))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_CONTACTS"))
                 .andExpect(jsonPath("$.fields.contacts").isNotEmpty());
@@ -1230,7 +1326,7 @@ class BackendApplicationTests {
     void kitchenAcceptsPhoneOrEmail(String contacts) throws Exception {
         mvc.perform(post("/api/kitchens").with(user(CLIENT).roles("CLIENT")).with(csrf())
                         .contentType("application/json").content("""
-                                {"name":"Кухня","description":"Домашние блюда","contacts":"%s","deliveryArea":"Центр"}
+                                {"name":"Кухня","description":"Домашние блюда","contacts":"%s","deliveryArea":"Центр","pickupAddress":"Учебная улица, дом 1"}
                                 """.formatted(contacts)))
                 .andExpect(status().isCreated());
     }

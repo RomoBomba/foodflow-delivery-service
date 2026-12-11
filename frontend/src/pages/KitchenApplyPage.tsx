@@ -9,12 +9,13 @@ import { useAsync, useDocumentTitle } from '../lib/hooks';
 import { hasErrors, validateContacts, validateRequired, type FieldErrors } from '../lib/validation';
 import { useAuth } from '../state/auth';
 
-const LIMITS: Record<keyof KitchenApplication, number> = { name: 120, description: 1000, contacts: 500, deliveryArea: 200 };
+const LIMITS: Record<keyof KitchenApplication, number> = { name: 120, description: 1000, contacts: 500, deliveryArea: 200, pickupAddress: 240 };
 const LABELS: Record<keyof KitchenApplication, string> = {
   name: 'Название кухни',
   description: 'Описание',
   contacts: 'Контакты',
   deliveryArea: 'Район доставки',
+  pickupAddress: 'Адрес кухни',
 };
 
 export function KitchenApplyPage() {
@@ -56,6 +57,7 @@ function ApplicationStatus({ kitchen }: { kitchen: Kitchen }) {
       <dl className="kv mt-16">
         <dt>Описание</dt><dd>{kitchen.description}</dd>
         <dt>Контакты</dt><dd>{kitchen.contacts}</dd>
+        {kitchen.pickupAddress && <><dt>Адрес кухни</dt><dd>{kitchen.pickupAddress}</dd></>}
         <dt>Район</dt><dd>{kitchen.deliveryArea}</dd>
         <dt>Подана</dt><dd>{formatDateTime(kitchen.createdAt)}</dd>
       </dl>
@@ -102,7 +104,7 @@ function ApplicationStatus({ kitchen }: { kitchen: Kitchen }) {
 }
 
 function ApplicationForm({ onCreated }: { onCreated: (kitchen: Kitchen) => void }) {
-  const [form, setForm] = useState<KitchenApplication>({ name: '', description: '', contacts: '', deliveryArea: '' });
+  const [form, setForm] = useState<KitchenApplication>({ name: '', description: '', contacts: '', deliveryArea: '', pickupAddress: '' });
   const [errors, setErrors] = useState<FieldErrors>({});
   const [touched, setTouched] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
@@ -125,6 +127,7 @@ function ApplicationForm({ onCreated }: { onCreated: (kitchen: Kitchen) => void 
         name: form.name.trim(),
         description: form.description.trim(),
         contacts: form.contacts.trim(),
+        pickupAddress: form.pickupAddress.trim(),
         deliveryArea: form.deliveryArea.trim(),
       });
       onCreated(kitchen);
@@ -165,6 +168,7 @@ function ApplicationForm({ onCreated }: { onCreated: (kitchen: Kitchen) => void 
       <Field id="k-name" label="Название кухни *" error={errors.name} hint="до 120 символов">{input('name')}</Field>
       <Field id="k-description" label="Описание *" error={errors.description} hint="до 1000 символов">{input('description', true)}</Field>
       <Field id="k-contacts" label="Контакты *" error={errors.contacts} hint="телефон или email; несколько — через ;">{input('contacts')}</Field>
+      <Field id="k-pickupAddress" label="Адрес кухни *" error={errors.pickupAddress} hint="улица и номер дома">{input('pickupAddress')}</Field>
       <Field id="k-deliveryArea" label="Район доставки *" error={errors.deliveryArea} hint="до 200 символов">{input('deliveryArea')}</Field>
       <ErrorAlert error={failure} />
       <button type="submit" className="btn primary lg block mt-12" disabled={busy}>{busy ? 'Отправляем…' : 'Отправить заявку'}</button>

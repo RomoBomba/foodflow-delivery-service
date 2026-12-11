@@ -7,6 +7,7 @@ import type {
   DishRequest,
   Kitchen,
   KitchenApplication,
+  KitchenApproval,
   KitchenDish,
   KitchenStatus,
   NamedRef,
@@ -118,7 +119,8 @@ export const kitchenApi = {
 
 export const adminApi = {
   kitchens: (status: KitchenStatus) => api<Kitchen[]>('/api/admin/kitchens', { query: { status } }),
-  approve: (kitchenId: UUID) => api<Kitchen>(`/api/admin/kitchens/${id(kitchenId)}/approve`, { method: 'POST' }),
+  approve: (kitchenId: UUID, checklist: KitchenApproval) =>
+    api<Kitchen>(`/api/admin/kitchens/${id(kitchenId)}/approve`, { method: 'POST', json: checklist }),
   reject: (kitchenId: UUID, reason: string) =>
     api<Kitchen>(`/api/admin/kitchens/${id(kitchenId)}/reject`, { method: 'POST', json: { reason } }),
   block: (kitchenId: UUID, reason: string) =>

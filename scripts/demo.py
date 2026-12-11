@@ -85,9 +85,12 @@ def seed(base, admin_email, admin_password, demo_password, smoke):
                 raise
             info = kitchen.call("POST", "/api/kitchens", {
                 "name": f"Демо кухня {index}", "description": "Учебные демонстрационные данные",
-                "contacts": f"kitchen{index}@demo.test", "deliveryArea": "Санкт-Петербург, учебный район"})
+                "contacts": f"kitchen{index}@demo.test", "deliveryArea": "Санкт-Петербург, учебный район",
+                "pickupAddress": f"Учебная улица, дом {index}"})
         if info["status"] == "PENDING":
-            admin.call("POST", f"/api/admin/kitchens/{info['id']}/approve")
+            admin.call("POST", f"/api/admin/kitchens/{info['id']}/approve", {
+                "kitchenDetailsVerified": True, "contactsVerified": True, "deliveryAreaVerified": True,
+                "legacyPickupAddress": f"Учебная улица, дом {index}" if not info.get("pickupAddress") else None})
             kitchen.login(f"kitchen{index}@demo.test", demo_password)
         elif info["status"] != "APPROVED":
             raise RuntimeError("Демо кухня отклонена или заблокирована: используйте чистую учебную БД")
@@ -123,6 +126,8 @@ def seed(base, admin_email, admin_password, demo_password, smoke):
     for status in ("PREPARING", "DELIVERING", "COMPLETED"):
         order = first_kitchen.call("PATCH", f"/api/kitchens/me/orders/{order['id']}/status",
                                    {"status": status, "expectedVersion": order["version"]})
+    if not (order.get("delivery") or {}).get("startedAt"):
+        raise RuntimeError("Учебный маршрут не сохранился после завершения заказа")
     review = client.call("POST", f"/api/orders/{order['id']}/reviews", {
         "items": [{"orderItemId": order["items"][0]["id"], "rating": 5, "reordered": True, "text": "Демонстрационный отзыв"}]})
     visible = client.call("GET", f"/api/dishes/{first_dish['id']}/reviews")

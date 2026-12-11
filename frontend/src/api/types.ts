@@ -189,6 +189,19 @@ export interface OrderHistoryEntry {
   createdAt: Instant;
 }
 
+export interface DeliveryPoint {
+  x: number;
+  y: number;
+}
+
+export interface DemoDelivery {
+  routeId: string;
+  courierName: string;
+  startedAt: Instant;
+  durationSeconds: number;
+  route: DeliveryPoint[];
+}
+
 export interface Order {
   id: UUID;
   orderNumber: string;
@@ -198,6 +211,7 @@ export interface Order {
   phone: string;
   paymentMethod: PaymentMethod;
   payment: OrderPayment | null;
+  delivery: DemoDelivery | null;
   comment: string | null;
   status: OrderStatus;
   version: number;
@@ -248,6 +262,8 @@ export interface Review {
   moderationReason: string | null;
   moderatedBy: UUID | null;
   moderatedAt: Instant | null;
+  verifiedAt: Instant | null;
+  verifiedBy: UUID | null;
   createdAt: Instant;
 }
 
@@ -266,11 +282,14 @@ export interface Kitchen {
   description: string;
   contacts: string;
   deliveryArea: string;
+  pickupAddress: string | null;
   status: KitchenStatus;
   acceptingOrders: boolean;
   createdAt: Instant;
   moderationReason: string | null;
   moderatedAt: Instant | null;
+  verifiedAt: Instant | null;
+  verifiedBy: UUID | null;
 }
 
 export interface KitchenApplication {
@@ -278,6 +297,14 @@ export interface KitchenApplication {
   description: string;
   contacts: string;
   deliveryArea: string;
+  pickupAddress: string;
+}
+
+export interface KitchenApproval {
+  kitchenDetailsVerified: boolean;
+  contactsVerified: boolean;
+  deliveryAreaVerified: boolean;
+  legacyPickupAddress?: string;
 }
 
 export interface KitchenDish {

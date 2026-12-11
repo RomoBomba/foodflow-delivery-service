@@ -403,7 +403,8 @@ public class OrderService {
         return new OrderResponse(
                 order.getId(), order.getId().toString(), order.getCustomerId(), order.getKitchenId(),
                 order.getDeliveryAddress(), order.getPhone(), order.getPaymentMethod(),
-                OrderPaymentResponse.from(order, includeKitchenSettlement), order.getComment(), order.getStatus(), order.getVersion(),
+                OrderPaymentResponse.from(order, includeKitchenSettlement), DemoDeliveryResponse.from(order),
+                order.getComment(), order.getStatus(), order.getVersion(),
                 order.getTotalPrice(), order.getCancellationReason(), order.getCreatedAt(), order.getUpdatedAt(),
                 items, history
         );

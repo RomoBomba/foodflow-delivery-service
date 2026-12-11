@@ -28,9 +28,10 @@ public class AdminKitchenController {
     @PostMapping("/{id}/approve")
     public KitchenResponse approve(
             @PathVariable UUID id,
-            Authentication authentication
+            Authentication authentication,
+            @Valid @RequestBody(required = false) KitchenApprovalRequest request
     ) {
-        return service.approve(id, authentication.getName());
+        return service.approve(id, authentication.getName(), request);
     }
 
     @PostMapping("/{id}/reject")

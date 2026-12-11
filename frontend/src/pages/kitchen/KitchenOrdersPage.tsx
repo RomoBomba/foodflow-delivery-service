@@ -171,6 +171,9 @@ function OrderCard({ order, busy, onNext, onReject }: { order: Order; busy: bool
         {finished ? <OrderStatusBadge status={order.status} /> : <span className="strong num">{formatMoney(order.totalPrice)}</span>}
       </div>
       {!finished && <div className="mt-8"><OrderStageTimer order={order} /></div>}
+      {order.status === 'DELIVERING' && order.delivery && (
+        <p className="small muted mt-8">Демо-курьер {order.delivery.courierName}</p>
+      )}
       {order.payment && (
         <p className="small muted mt-8">
           {order.payment.status === 'REFUNDED'

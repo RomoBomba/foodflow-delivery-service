@@ -1,3 +1,4 @@
+import { DeliveryMap } from '../components/DeliveryMap';
 import { OrderStageTimer } from '../components/OrderStageTimer';
 import { formatElapsed, transitionDurations } from '../lib/orderTiming';
 import { useState, type ReactNode } from 'react';
@@ -216,6 +217,8 @@ function OrderDetail({ order, kitchen, onChanged }: { order: Order; kitchen?: st
                 : 'Оплачено картой' + maskedCard + ' · ' + formatMoney(order.payment.amount)
               : 'При получении'}</dd>
           </dl>
+          {order.delivery && <DeliveryMap delivery={order.delivery} completed={order.status === 'COMPLETED'} />}
+          {!order.delivery && order.status === 'DELIVERING' && <p className="small muted mt-12">Карта для этой доставки недоступна.</p>}
           <hr className="divider" />
           {order.status === 'CREATED' && (
             <>
@@ -226,9 +229,10 @@ function OrderDetail({ order, kitchen, onChanged }: { order: Order; kitchen?: st
           {order.status === 'COMPLETED' && (
             <Link className="btn primary" to={`/orders/${order.id}/review`}>Оценить блюда</Link>
           )}
-          {(order.status === 'PREPARING' || order.status === 'DELIVERING') && (
-            <p className="small muted">Кухня уже готовит заказ — отменить его нельзя.</p>
+          {order.status === 'PREPARING' && (
+            <p className="small muted">Кухня уже готовит заказ. Отмена доступна до начала приготовления.</p>
           )}
+          {order.status === 'DELIVERING' && <p className="small muted">Вручение подтвердит кухня.</p>}
         </section>
       </div>
 

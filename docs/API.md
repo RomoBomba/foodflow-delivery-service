@@ -32,11 +32,13 @@ Cookie `JSESSIONID`: HttpOnly, SameSite=Lax, Secure на HTTPS-стенде; н�
 | GET/POST | `/api/kitchens/me/dishes` | KITCHEN; меню / создание блюда (201) |
 | PUT/DELETE | `/api/kitchens/me/dishes/{id}` | Своя одобренная кухня; полное обновление / архивирование (204) |
 | GET | `/api/admin/kitchens?status=PENDING` | ADMIN; массив заявок указанного статуса |
-| POST | `/api/admin/kitchens/{id}/approve` | ADMIN; одобрение |
+| POST | `/api/admin/kitchens/{id}/approve` | ADMIN; одобрение после проверки |
 | POST | `/api/admin/kitchens/{id}/reject` | ADMIN; `{reason:"..."}` |
 | POST | `/api/admin/kitchens/{id}/block` | ADMIN; `{reason:"..."}` |
 
-Заявка: `{name,description,contacts,deliveryArea}`. Ограничения длины: 120/1000/500/200; поля обязательны. `contacts` содержит телефон или email; несколько контактов разделяются `;`, запятой или переводом строки. Каждый контакт проверяется; телефон — по правилам оформления заказа, email — до 254 символов. Ошибка: `400 INVALID_CONTACTS` с `fields.contacts`. Статусы кухни: PENDING, APPROVED, REJECTED, BLOCKED.
+При подаче заявки обязательны поля `name` (до 120 символов), `description` (1000), `contacts` (500), `deliveryArea` (200) и `pickupAddress` (240). В `contacts` укажите телефон или email. Несколько контактов можно разделить `;`, запятой или переводом строки. Сервер проверяет телефон по правилам заказа, а длина email ограничена 254 символами. Невалидный контакт даёт `400 INVALID_CONTACTS` с `fields.contacts`. Возможные статусы кухни — `PENDING`, `APPROVED`, `REJECTED` и `BLOCKED`.
+
+Для одобрения передайте `{kitchenDetailsVerified:true,contactsVerified:true,deliveryAreaVerified:true}`. У старой заявки без адреса передайте также `legacyPickupAddress` до 240 символов. Неполный чек-лист даёт `400 KITCHEN_CHECKLIST_REQUIRED`, отсутствие адреса старой заявки даёт `400 KITCHEN_ADDRESS_REQUIRED`. Сервер сохраняет проверившего администратора и время. В административном списке есть `verifiedBy`, а `verifiedAt` доступно администратору и владельцу кухни. Исторические заявки могут содержать `null` в новых полях.
 
 Создание и PUT блюда принимают:
 
@@ -121,7 +123,7 @@ POST **прибавляет** количество; PATCH **задаёт** ег�
 
 Первое успешное оформление возвращает **201**, успешный повтор — **200 с тем же заказом**. После сетевой ошибки, обрыва ответа или 5xx исход оформления может быть неизвестен: сохраните ключ и тело до отправки, затем повторите их без изменений. Возможность такого повтора должна сохраняться после перезагрузки даже при пустой корзине. Черновики и попытки в браузере храните отдельно для каждого пользователя. Не генерируйте новый ключ, пока исход предыдущей попытки неизвестен. После успешно созданного заказа изменение реквизитов, позиций, способа оплаты, выбранной карты или полей подтверждения с тем же ключом даёт `409 IDEMPOTENCY_KEY_REUSED`. После бизнес-отказа, при котором заказ не создан, ключ можно использовать для исправленного запроса.
 
-Заказ: `{id,orderNumber,customerId,kitchenId,deliveryAddress,phone,paymentMethod,payment,comment,status,version,totalPrice,cancellationReason,createdAt,updatedAt,items,history}`. `orderNumber` сейчас совпадает с UUID. Позиция: `{id,dishId,dishName,unitPrice,quantity,lineTotal,weightGrams,kcalPerPortion}`. История: `{id,fromStatus,toStatus,actorId,reason,createdAt}`. Снимки позиций не меняются при редактировании меню. Каждая позиция имеет резерв `Reservation`: ACTIVE при оформлении, RELEASED при отмене, CONSUMED при выполнении. Остаток уменьшается при оформлении и возвращается только при отмене; заказ, резерв и очистка корзины сохраняются одной транзакцией.
+Заказ: `{id,orderNumber,customerId,kitchenId,deliveryAddress,phone,paymentMethod,payment,delivery,comment,status,version,totalPrice,cancellationReason,createdAt,updatedAt,items,history}`. `orderNumber` сейчас совпадает с UUID. Позиция: `{id,dishId,dishName,unitPrice,quantity,lineTotal,weightGrams,kcalPerPortion}`. История: `{id,fromStatus,toStatus,actorId,reason,createdAt}`. Снимки позиций не меняются при редактировании меню. Каждая позиция имеет резерв `Reservation`: ACTIVE при оформлении, RELEASED при отмене, CONSUMED при выполнении. Остаток уменьшается при оформлении и возвращается только при отмене; заказ, резерв и очистка корзины сохраняются одной транзакцией.
 
 | Метод | URL | Доступ / тело |
 | --- | --- | --- |
@@ -136,6 +138,12 @@ POST **прибавляет** количество; PATCH **задаёт** ег�
 Пример отмены клиентом: `POST /api/orders/{id}/cancel` с `{"expectedVersion":0}`. Кухня использует тот же маршрут с `{"expectedVersion":0,"reason":"Нет продуктов"}` либо PATCH своего заказа в CANCELLED. Сервер проверяет роль, владельца и версию; чужой заказ — 404.
 
 Допустимые переходы: CREATED → PREPARING → DELIVERING → COMPLETED; из CREATED также CANCELLED. Кухне для CANCELLED нужна непустая причина ≤500 символов. Повтор отмены даёт 409 и не возвращает порции снова. Клиент и кухня получают сигнал об изменении заказов через WebSocket. При недоступном соединении открытые списки обновляются раз в 15 секунд. Списки заказов пока без пагинации.
+
+### Учебная доставка
+
+При переходе заказа в `DELIVERING` сервер в той же транзакции назначает демо-курьера и сохраняет идентификатор маршрута и время отправления. Непринятое изменение не запускает маршрут. Повтор с прежней версией возвращает `409 ORDER_VERSION_CONFLICT`.
+
+Поля `delivery` — `{routeId,courierName,startedAt,durationSeconds,route}`. `route` содержит точки `{x,y}` учебной карты. По времени начала клиент отображает текущее положение. Текущий маршрут `DISTRICT_V1` рассчитан на 50 секунд. Данные выдаются в кабинетах клиента и кухни этого заказа. У заказа до передачи и у исторического заказа без маршрута `delivery=null`. По подтверждению кухни заказ переходит в `COMPLETED`. Ответ по выполненному заказу сохраняет маршрут и время его запуска.
 
 ### Карты клиента
 

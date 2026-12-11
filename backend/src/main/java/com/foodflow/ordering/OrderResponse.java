@@ -14,6 +14,7 @@ public record OrderResponse(
         String phone,
         PaymentMethod paymentMethod,
         OrderPaymentResponse payment,
+        DemoDeliveryResponse delivery,
         String comment,
         OrderStatus status,
         long version,
