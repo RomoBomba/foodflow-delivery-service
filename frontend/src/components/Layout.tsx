@@ -22,9 +22,17 @@ export function Layout() {
 
   useEffect(() => setOpen(false), [location.pathname]);
 
+  const client = user?.role === 'CLIENT' ? user : null;
   let nav: NavItem[] = [{ to: '/', label: 'Каталог', end: true }];
-  if (user?.role === 'CLIENT') {
-    nav = [...nav, { to: '/orders', label: 'Мои заказы' }, { to: '/preferences', label: 'Предпочтения' }, { to: '/kitchen/apply', label: 'Открыть свою кухню' }];
+  if (client) {
+    const profileName = [client.firstName, client.lastName].filter(Boolean).join(' ');
+    nav = [
+      ...nav,
+      { to: '/account', label: profileName || client.email, end: true },
+      { to: '/orders', label: 'Мои заказы' },
+      { to: '/preferences', label: 'Предпочтения' },
+      { to: '/kitchen/apply', label: 'Открыть свою кухню' },
+    ];
   } else if (user?.role === 'KITCHEN') {
     nav = [
       { to: '/kitchen', label: 'Заказы', end: true },
@@ -50,25 +58,41 @@ export function Layout() {
     }
   };
 
+  const navigation = (
+    <nav className="nav" id="main-nav" aria-label="Основное меню">
+      {nav.map((item) => (
+        <NavLink key={item.to} to={item.to} end={item.end} onClick={() => setOpen(false)}>
+          {item.label}
+        </NavLink>
+      ))}
+      {user && !client && (
+        <button type="button" className="btn ghost sm mobile-logout" onClick={onLogout} style={{ justifyContent: 'flex-start' }}>
+          Выйти ({user.email})
+        </button>
+      )}
+    </nav>
+  );
+
+  const menuToggle = (
+    <button
+      type="button"
+      className="btn sm menu-toggle"
+      aria-expanded={open}
+      aria-controls="main-nav"
+      onClick={() => setOpen((value) => !value)}
+    >
+      {open ? 'Закрыть' : 'Меню'}
+    </button>
+  );
+
   return (
     <>
       <a className="skip-link" href="#main">Перейти к содержимому</a>
-      <header className={`topbar${open ? ' open' : ''}`}>
+      <header className={`topbar${client ? ' client-topbar' : ''}${open ? ' open' : ''}`}>
         <Link to={user?.role === 'KITCHEN' ? '/kitchen' : user?.role === 'ADMIN' ? '/admin' : '/'} className="logo" aria-label="FoodFlow — на главную">
           <i aria-hidden="true">F</i>FoodFlow
         </Link>
-        <nav className="nav" id="main-nav" aria-label="Основное меню">
-          {nav.map((item) => (
-            <NavLink key={item.to + item.label} to={item.to} end={item.end}>
-              {item.label}
-            </NavLink>
-          ))}
-          {user && (
-            <button type="button" className="btn ghost sm mobile-logout" onClick={onLogout} style={{ justifyContent: 'flex-start' }}>
-              Выйти ({user.email})
-            </button>
-          )}
-        </nav>
+        {!client && navigation}
         <div className="right">
           {cartEnabled && (
             <NavLink to="/cart" className={({ isActive }) => `cart-btn${isActive ? ' active' : ''}`} aria-label={`Корзина: ${countLabel(portions, ['порция', 'порции', 'порций'])}`}>
@@ -76,28 +100,32 @@ export function Layout() {
               {portions > 0 && <span className="badge">{portions}</span>}
             </NavLink>
           )}
-          {user ? (
-            <div className="user">
-              <div className="avatar" aria-hidden="true">{user.email.charAt(0)}</div>
-              <span className="email">{user.email}</span>
-              <button type="button" className="btn sm" onClick={onLogout}>Выйти</button>
-            </div>
+          {client ? (
+            <>
+              {menuToggle}
+              <NavLink className="btn sm account-link" to="/account" end onClick={() => setOpen(false)}>
+                Кабинет
+              </NavLink>
+            </>
           ) : (
             <>
-              <Link className="btn sm" to="/login" state={{ from: location.pathname + location.search }}>Войти</Link>
-              <Link className="btn primary sm" to="/register">Регистрация</Link>
+              {user ? (
+                <div className="user">
+                  <div className="avatar" aria-hidden="true">{user.email.charAt(0)}</div>
+                  <span className="email">{user.email}</span>
+                  <button type="button" className="btn sm" onClick={onLogout}>Выйти</button>
+                </div>
+              ) : (
+                <>
+                  <Link className="btn sm" to="/login" state={{ from: location.pathname + location.search }}>Войти</Link>
+                  <Link className="btn primary sm" to="/register">Регистрация</Link>
+                </>
+              )}
+              {menuToggle}
             </>
           )}
-          <button
-            type="button"
-            className="btn sm menu-toggle"
-            aria-expanded={open}
-            aria-controls="main-nav"
-            onClick={() => setOpen((value) => !value)}
-          >
-            {open ? 'Закрыть' : 'Меню'}
-          </button>
         </div>
+        {client && navigation}
       </header>
       <main className="page" id="main" tabIndex={-1}>
         <Outlet />

@@ -14,6 +14,8 @@ import type {
   OrderCreateRequest,
   OrderStatus,
   Page,
+  PaymentCard,
+  PaymentCardInput,
   Preferences,
   PreferencesRequest,
   RecommendationPage,
@@ -27,6 +29,8 @@ const id = (value: string) => encodeURIComponent(value);
 
 export const authApi = {
   me: () => api<User>('/api/auth/me', { silent401: true }),
+  updateProfile: (firstName: string, lastName: string) =>
+    api<User>('/api/auth/me/profile', { method: 'PUT', json: { firstName, lastName } }),
   register: (email: string, password: string) =>
     api<User>('/api/auth/register', { method: 'POST', json: { email, password } }),
   // Вход принимает form-urlencoded (Spring Security formLogin).
@@ -63,6 +67,13 @@ export const cartApi = {
     api<Cart>(`/api/cart/items/${id(dishId)}`, { method: 'PATCH', json: { quantity } }),
   remove: (dishId: UUID) => api<Cart>(`/api/cart/items/${id(dishId)}`, { method: 'DELETE' }),
   clear: () => api<void>('/api/cart', { method: 'DELETE' }),
+};
+
+export const paymentCardsApi = {
+  list: () => api<PaymentCard[]>('/api/payment-cards'),
+  save: (details: PaymentCardInput) => api<PaymentCard>('/api/payment-cards', {
+    method: 'POST', json: { lastFour: details.lastFour, expiry: details.expiry },
+  }),
 };
 
 export const ordersApi = {

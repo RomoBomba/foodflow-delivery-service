@@ -57,6 +57,7 @@ class BackendApplicationTests {
     @Autowired JdbcTemplate jdbc;
     @Autowired CartService carts;
     @Autowired OrderService orders;
+    @Autowired PaymentCardService paymentCards;
     @Autowired DishService dishes;
     @Autowired KitchenService kitchens;
     @Autowired KitchenModerationService moderation;
@@ -121,13 +122,22 @@ class BackendApplicationTests {
     }
 
     private OrderCreateRequest request(UUID dish) {
+        return request(dish, PaymentMethod.CASH_ON_DELIVERY);
+    }
+
+    private OrderCreateRequest request(UUID dish, PaymentMethod method) {
+        UUID cardId = method == PaymentMethod.ONLINE_TEST ? paymentCards.save(CLIENT, "0123", "08/30").id() : null;
         return new OrderCreateRequest("Санкт-Петербург, улица Тестовая, 10", "+7 (999) 123-45-67", null,
-                List.of(new OrderLineRequest(dish, 1)), false, null);
+                List.of(new OrderLineRequest(dish, 1)), false, null, method, cardId);
     }
 
     private OrderResponse checkout(String email, String key) {
+        return checkout(email, key, PaymentMethod.CASH_ON_DELIVERY);
+    }
+
+    private OrderResponse checkout(String email, String key, PaymentMethod method) {
         carts.add(email, new CartItemRequest(dishId, 1, false));
-        return create(email, key, request(dishId));
+        return create(email, key, request(dishId, method));
     }
 
     private OrderResponse create(String email, String key, OrderCreateRequest request) {
@@ -183,7 +193,7 @@ class BackendApplicationTests {
     @Test
     void cleanDatabaseMigratesAndValidatesSchema() {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class))
-                .isEqualTo(12);
+                .isEqualTo(15);
         assertThat(count("categories")).isPositive();
         assertThat(count("ingredients")).isPositive();
     }
@@ -288,7 +298,144 @@ class BackendApplicationTests {
     }
 
     @Test
-    void failureAfterReservationRollsBackEveryWrite() {
+    void paymentCardsArePrivateDeduplicatedAndStoreOnlyMaskedDetails() throws Exception {
+        var cardRequest = post("/api/payment-cards").with(user(CLIENT).roles("CLIENT")).with(csrf())
+                .contentType("application/json");
+        String masked = """
+                {"lastFour":"0123","expiry":"08/30"}
+                """;
+        mvc.perform(cardRequest.content(masked)).andExpect(status().isOk())
+                .andExpect(jsonPath("lastFour").value("0123")).andExpect(jsonPath("expiry").value("08/30"));
+        mvc.perform(cardRequest.content(masked)).andExpect(status().isOk());
+        mvc.perform(cardRequest.content("""
+                {"lastFour":"0123","expiry":"08/30","cvv":"000"}
+                """))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("code").value("INVALID_REQUEST"));
+        mvc.perform(cardRequest.content("""
+                {"lastFour":"0123","expiry":"19/30"}
+                """)).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/payment-cards").with(user(CLIENT).roles("CLIENT"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get("/api/payment-cards").with(user(OTHER).roles("CLIENT"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/payment-cards").with(user(OWNER).roles("KITCHEN"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/payment-cards")).andExpect(status().isUnauthorized());
+        assertThat(count("payment_cards")).isOne();
+    }
+
+    @Test
+    void onlineCheckoutRequiresAnOwnedCardBeforeCreatingOrderOrReserve() throws Exception {
+        carts.add(CLIENT, new CartItemRequest(dishId, 1, false));
+        var foreignCard = paymentCards.save(OTHER, "4567", "08/30");
+        String body = """
+                {"deliveryAddress":"Учебная улица, дом 10","phone":"79991234567",
+                 "items":[{"dishId":"%s","quantity":1}],"paymentMethod":"ONLINE_TEST","paymentCardId":%s}
+                """;
+        var checkout = post("/api/orders").with(user(CLIENT).roles("CLIENT")).with(csrf())
+                .header("Idempotency-Key", "select-own-card").contentType("application/json");
+        mvc.perform(checkout.content(body.formatted(dishId, "null")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("code").value("PAYMENT_CARD_REQUIRED"));
+        mvc.perform(checkout.content(body.formatted(dishId, "\"" + foreignCard.id() + "\"")))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("code").value("PAYMENT_CARD_NOT_FOUND"));
+        assertThat(count("orders")).isZero();
+        assertThat(count("order_payments")).isZero();
+        assertThat(stock()).isEqualTo(10);
+        assertThat(carts.get(CLIENT).items()).hasSize(1);
+    }
+
+    @Test
+    void testPaymentSettlesForKitchenAfterCompletionAndCheckoutReplaysSafely() throws Exception {
+        jdbc.update("UPDATE dishes SET price = 750.05 WHERE id = ?", dishId);
+        carts.add(CLIENT, new CartItemRequest(dishId, 1, false));
+        var card = paymentCards.save(CLIENT, "0123", "08/30");
+        String body = """
+                {"deliveryAddress":"Учебная улица, дом 10","phone":"79991234567",
+                 "items":[{"dishId":"%s","quantity":1}],"paymentMethod":"ONLINE_TEST","paymentCardId":"%s"}
+                """.formatted(dishId, card.id());
+        var checkout = post("/api/orders").with(user(CLIENT).roles("CLIENT")).with(csrf())
+                .header("Idempotency-Key", "online-checkout").contentType("application/json");
+        mvc.perform(checkout.content(body)).andExpect(status().isCreated())
+                .andExpect(jsonPath("version").value(0))
+                .andExpect(jsonPath("payment.status").value("PAID"))
+                .andExpect(jsonPath("payment.amount").value(750.05))
+                .andExpect(jsonPath("payment.cardLastFour").value("0123"))
+                .andExpect(jsonPath("payment.settlement").doesNotExist());
+        OrderResponse order = orders.getMyOrders(CLIENT).getFirst();
+        assertThat(orders.getKitchenOrders(OWNER).getFirst().payment().settlement()).isNull();
+        assertThat(reservationStatus(order)).isEqualTo("ACTIVE");
+
+        mvc.perform(checkout.content(body)).andExpect(status().isOk())
+                .andExpect(jsonPath("id").value(order.id().toString()));
+        mvc.perform(checkout.content(body.replace("ONLINE_TEST", "CASH_ON_DELIVERY")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("code").value("IDEMPOTENCY_KEY_REUSED"));
+        var anotherCard = paymentCards.save(CLIENT, "9999", "09/30");
+        mvc.perform(checkout.content(body.replace(card.id().toString(), anotherCard.id().toString())))
+                .andExpect(status().isConflict()).andExpect(jsonPath("code").value("IDEMPOTENCY_KEY_REUSED"));
+        assertThat(count("orders")).isOne();
+        assertThat(count("order_payments")).isOne();
+        assertThat(stock()).isEqualTo(9);
+
+        for (OrderStatus status : List.of(OrderStatus.PREPARING, OrderStatus.DELIVERING, OrderStatus.COMPLETED)) {
+            order = orders.changeStatusByKitchen(OWNER, order.id(), new OrderStatusRequest(status, order.version(), null));
+        }
+        assertThat(reservationStatus(order)).isEqualTo("CONSUMED");
+        assertThat(stock()).isEqualTo(9);
+        mvc.perform(get("/api/kitchens/me/orders").with(user(OWNER).roles("KITCHEN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].payment.status").value("PAID"))
+                .andExpect(jsonPath("$[0].payment.cardLastFour").doesNotExist())
+                .andExpect(jsonPath("$[0].payment.settlement.commissionRate").value(0.10))
+                .andExpect(jsonPath("$[0].payment.settlement.commissionAmount").value(75.01))
+                .andExpect(jsonPath("$[0].payment.settlement.kitchenAmount").value(675.04));
+        assertThat(orders.getMine(CLIENT, order.id()).payment().settlement()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CLIENT", "KITCHEN"})
+    void cancellingPaidOrderRefundsFullAmountAndReleasesStockOnce(String role) throws Exception {
+        carts.add(CLIENT, new CartItemRequest(dishId, 1, false));
+        var request = request(dishId, PaymentMethod.ONLINE_TEST);
+        var order = create(CLIENT, "online-cancel", request);
+        var actor = user(role.equals("CLIENT") ? CLIENT : OWNER).roles(role);
+        var cancel = post("/api/orders/" + order.id() + "/cancel").with(actor).with(csrf())
+                .contentType("application/json");
+        mvc.perform(cancel.content("{\"expectedVersion\":0,\"reason\":\"Приёмочная проверка\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("status").value("CANCELLED"))
+                .andExpect(jsonPath("payment.status").value("REFUNDED"))
+                .andExpect(jsonPath("payment.refundedAmount").value(100.00));
+        mvc.perform(cancel.content("{\"expectedVersion\":0,\"reason\":\"Повтор\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("code").value("ORDER_VERSION_CONFLICT"));
+
+        var replay = create(CLIENT, "online-cancel", request);
+        assertThat(replay.id()).isEqualTo(order.id());
+        assertThat(replay.payment().status()).isEqualTo(OrderPaymentResponse.Status.REFUNDED);
+        assertThat(replay.payment().refundedAt()).isNotNull();
+        var settlement = orders.getKitchenOrders(OWNER).getFirst().payment().settlement();
+        assertThat(settlement.commissionAmount()).isZero();
+        assertThat(settlement.kitchenAmount()).isZero();
+        assertThat(count("order_payments")).isOne();
+        assertThat(stock()).isEqualTo(10);
+        assertThat(reservationStatus(order)).isEqualTo("RELEASED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"UNKNOWN\"", "1"})
+    void unsupportedPaymentMethodsDoNotCreateOrders(String paymentMethod) throws Exception {
+        carts.add(CLIENT, new CartItemRequest(dishId, 1, false));
+        String body = """
+                {"deliveryAddress":"Учебная улица, дом 10","phone":"79991234567",
+                 "items":[{"dishId":"%s","quantity":1}],"paymentMethod":%s}
+                """.formatted(dishId, paymentMethod);
+        mvc.perform(post("/api/orders").with(user(CLIENT).roles("CLIENT")).with(csrf())
+                        .header("Idempotency-Key", "invalid-method").contentType("application/json").content(body))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("code").value("INVALID_REQUEST"));
+        assertThat(count("orders")).isZero();
+        assertThat(stock()).isEqualTo(10);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CASH_ON_DELIVERY", "ONLINE_TEST"})
+    void failureAfterReservationRollsBackEveryWrite(PaymentMethod method) {
+        OrderCreateRequest checkoutRequest = request(dishId, method);
         carts.add(CLIENT, new CartItemRequest(dishId, 1, false));
         jdbc.execute("""
                 CREATE FUNCTION fail_history() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -296,19 +443,20 @@ class BackendApplicationTests {
                 """);
         jdbc.execute("CREATE TRIGGER fail_history BEFORE INSERT ON order_status_history FOR EACH ROW EXECUTE FUNCTION fail_history()");
         try {
-            assertThatThrownBy(() -> create(CLIENT, "rollback-key", request(dishId)))
+            assertThatThrownBy(() -> create(CLIENT, "rollback-key", checkoutRequest))
                     .isInstanceOf(RuntimeException.class).hasStackTraceContaining("injected test failure");
             assertThat(stock()).isEqualTo(10);
             assertThat(count("orders")).isZero();
             assertThat(count("order_items")).isZero();
             assertThat(count("reservations")).isZero();
+            assertThat(count("order_payments")).isZero();
             assertThat(count("order_status_history")).isZero();
             assertThat(carts.get(CLIENT).items()).hasSize(1);
         } finally {
             jdbc.execute("DROP TRIGGER fail_history ON order_status_history");
             jdbc.execute("DROP FUNCTION fail_history()");
         }
-        assertThat(create(CLIENT, "rollback-key", request(dishId)).status()).isEqualTo(OrderStatus.CREATED);
+        assertThat(create(CLIENT, "rollback-key", checkoutRequest).status()).isEqualTo(OrderStatus.CREATED);
     }
 
     private String priceQuote(OrderCreateRequest request) {
@@ -349,9 +497,10 @@ class BackendApplicationTests {
         assertThat(count("order_status_history")).isEqualTo(2);
     }
 
-    @Test
-    void concurrentCancellationsReturnPortionsExactlyOnce() throws Exception {
-        var order = checkout(CLIENT, "cancel-twice");
+    @ParameterizedTest
+    @ValueSource(strings = {"CASH_ON_DELIVERY", "ONLINE_TEST"})
+    void concurrentCancellationsReturnPortionsExactlyOnce(PaymentMethod method) throws Exception {
+        var order = checkout(CLIENT, "cancel-twice", method);
         var results = race(() -> orders.cancelByCustomer(CLIENT, order.id(), order.version()),
                 () -> orders.cancelByCustomer(CLIENT, order.id(), order.version()));
         assertThat(results.stream().filter(OrderResponse.class::isInstance)).hasSize(1);
@@ -359,6 +508,10 @@ class BackendApplicationTests {
         assertThat(stock()).isEqualTo(10);
         assertThat(reservationStatus(order)).isEqualTo("RELEASED");
         assertThat(count("order_status_history")).isEqualTo(2);
+        if (method == PaymentMethod.ONLINE_TEST) {
+            assertThat(orders.getMine(CLIENT, order.id()).payment().status()).isEqualTo(OrderPaymentResponse.Status.REFUNDED);
+            assertThat(count("order_payments")).isOne();
+        }
     }
 
     @Test
@@ -495,6 +648,54 @@ class BackendApplicationTests {
         String json = mvc.perform(get("/api/auth/csrf").session(session)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return com.jayway.jsonpath.JsonPath.read(json, "$.token");
+    }
+
+    @Test
+    void clientCanSetAndClearOptionalProfileNames() throws Exception {
+        var client = user(CLIENT).roles("CLIENT");
+        String path = "/api/auth/me/profile";
+
+        mvc.perform(put(path).with(client).with(csrf()).contentType("application/json")
+                        .content("""
+                                {"firstName":"  Анна ", "lastName":" Тестова-Иванова  "}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(CLIENT))
+                .andExpect(jsonPath("$.firstName").value("Анна"))
+                .andExpect(jsonPath("$.lastName").value("Тестова-Иванова"));
+        mvc.perform(get("/api/auth/me").with(client)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.firstName").value("Анна"))
+                .andExpect(jsonPath("$.lastName").value("Тестова-Иванова"));
+        mvc.perform(get("/api/auth/me").with(user(OTHER).roles("CLIENT"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.firstName").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.lastName").value(org.hamcrest.Matchers.nullValue()));
+
+        mvc.perform(put(path).with(client).with(csrf()).contentType("application/json")
+                        .content("{\"firstName\":\"  \", \"lastName\":\"Тестова\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.firstName").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.lastName").value("Тестова"));
+        mvc.perform(put(path).with(client).with(csrf()).contentType("application/json").content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.firstName").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.lastName").value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    @Test
+    void profileUpdateRequiresClientAndValidInput() throws Exception {
+        String path = "/api/auth/me/profile";
+        mvc.perform(put(path).with(user(CLIENT).roles("CLIENT")).contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(path).with(user(OWNER).roles("KITCHEN")).with(csrf())
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(path).with(user(OWNER).roles("CLIENT")).with(csrf())
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(path).with(user(CLIENT).roles("CLIENT")).with(csrf()).contentType("application/json")
+                        .content("{\"lastName\":\"" + "а".repeat(81) + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.lastName").exists());
     }
 
     @Test
@@ -821,9 +1022,10 @@ class BackendApplicationTests {
         assertThat(reservationStatus(order)).isEqualTo("ACTIVE");
     }
 
-    @Test
-    void cancellationRollsBackStockReservationVersionAndHistoryOnFailure() {
-        var order = checkout(CLIENT, "cancel-rollback");
+    @ParameterizedTest
+    @ValueSource(strings = {"CASH_ON_DELIVERY", "ONLINE_TEST"})
+    void cancellationRollsBackStockReservationVersionAndHistoryOnFailure(PaymentMethod method) {
+        var order = checkout(CLIENT, "cancel-rollback", method);
         jdbc.execute("""
                 CREATE FUNCTION fail_cancel_history() RETURNS trigger LANGUAGE plpgsql AS $$
                 BEGIN RAISE EXCEPTION 'injected cancellation failure'; END $$
@@ -834,8 +1036,13 @@ class BackendApplicationTests {
                     .isInstanceOf(RuntimeException.class).hasStackTraceContaining("injected cancellation failure");
             assertThat(stock()).isEqualTo(9);
             assertThat(reservationStatus(order)).isEqualTo("ACTIVE");
-            assertThat(orders.getMine(CLIENT, order.id()).version()).isZero();
-            assertThat(orders.getMine(CLIENT, order.id()).status()).isEqualTo(OrderStatus.CREATED);
+            var unchanged = orders.getMine(CLIENT, order.id());
+            assertThat(unchanged.version()).isZero();
+            assertThat(unchanged.status()).isEqualTo(OrderStatus.CREATED);
+            if (method == PaymentMethod.ONLINE_TEST) {
+                assertThat(unchanged.payment().status()).isEqualTo(OrderPaymentResponse.Status.PAID);
+                assertThat(unchanged.payment().refundedAt()).isNull();
+            }
             assertThat(count("order_status_history")).isEqualTo(1);
         } finally {
             jdbc.execute("DROP TRIGGER fail_cancel_history ON order_status_history");

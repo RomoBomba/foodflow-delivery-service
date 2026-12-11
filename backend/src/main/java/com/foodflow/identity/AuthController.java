@@ -1,12 +1,13 @@
 package com.foodflow.identity;
 
-import org.springframework.http.HttpStatus;
+import jakarta.validation.Valid;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
 
@@ -14,10 +15,10 @@ import java.util.Map;
 @RequestMapping("/api/auth")
 public class AuthController {
 
-    private final UserRepository repository;
+    private final IdentityQueryService identity;
 
-    public AuthController(UserRepository repository) {
-        this.repository = repository;
+    public AuthController(IdentityQueryService identity) {
+        this.identity = identity;
     }
 
     @GetMapping("/csrf")
@@ -30,16 +31,11 @@ public class AuthController {
 
     @GetMapping("/me")
     public UserResponse me(Authentication authentication) {
-        User user = repository.findByEmail(authentication.getName())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.UNAUTHORIZED,
-                        "Пользователь не найден"
-                ));
+        return identity.getProfile(authentication.getName());
+    }
 
-        return new UserResponse(
-                user.getId(),
-                user.getEmail(),
-                user.getRole()
-        );
+    @PutMapping("/me/profile")
+    public UserResponse updateProfile(Authentication authentication, @Valid @RequestBody ProfileUpdateRequest request) {
+        return identity.updateProfile(authentication.getName(), request);
     }
 }

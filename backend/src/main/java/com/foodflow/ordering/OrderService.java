@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
 @Service
 public class OrderService {
     private final ReservationService reservations;
+    private final PaymentCardService paymentCards;
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
     private final OrderStatusHistoryRepository historyRepository;
@@ -38,6 +39,7 @@ public class OrderService {
 
     public OrderService(
             ReservationService reservations,
+            PaymentCardService paymentCards,
             OrderRepository orderRepository,
             OrderItemRepository orderItemRepository,
             OrderStatusHistoryRepository historyRepository,
@@ -48,6 +50,7 @@ public class OrderService {
             IdentityQueryService identityQueryService
     ) {
         this.reservations = reservations;
+        this.paymentCards = paymentCards;
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
         this.historyRepository = historyRepository;
@@ -79,6 +82,7 @@ public class OrderService {
             throw new ApiException(HttpStatus.CONFLICT, "INVALID_CART", "У корзины не определена кухня");
         }
         ensureRequestMatchesCart(request.items(), cartItems);
+        String paymentCardLastFour = validatePaymentCard(customerId, request);
 
         // Serialize checkouts for the same kitchen. Dish locks below are always acquired by UUID order.
         Kitchen kitchen = stock.lockKitchen(cart.getKitchenId())
@@ -126,7 +130,8 @@ public class OrderService {
         CustomerOrder order = orderRepository.saveAndFlush(new CustomerOrder(
                 customerId, kitchen.getId(), idempotencyKey, fingerprint,
                 request.deliveryAddress().strip(), normalizePhone(request.phone()),
-                request.comment() == null ? null : request.comment().strip(), currentTotal
+                request.comment() == null ? null : request.comment().strip(), currentTotal,
+                request.paymentMethod(), paymentCardLastFour
         ));
         for (Dish dish : lockedDishes) {
             CartItem item = cartItemByDish.get(dish.getId());
@@ -165,7 +170,7 @@ public class OrderService {
         Kitchen kitchen = catalog.findOwnedKitchen(ownerId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "KITCHEN_NOT_FOUND", "Кухня не найдена"));
         return orderRepository.findAllByKitchenIdOrderByCreatedAtDesc(kitchen.getId())
-                .stream().map(this::toResponse).toList();
+                .stream().map(order -> toResponse(order, true)).toList();
     }
 
     @Transactional
@@ -211,7 +216,7 @@ public class OrderService {
         if (to == OrderStatus.CANCELLED) reservations.release(order.getId());
         if (to == OrderStatus.COMPLETED) reservations.consume(order.getId());
         historyRepository.save(new OrderStatusHistory(order.getId(), from, to, ownerId, reason));
-        return toResponse(order);
+        return toResponse(order, true);
     }
 
     private void ensureVersion(CustomerOrder order, long expectedVersion) {
@@ -235,6 +240,19 @@ public class OrderService {
         if (!cartMap.equals(requestMap)) {
             throw new ApiException(HttpStatus.CONFLICT, "CART_CHANGED", "Содержимое корзины изменилось. Обновите корзину перед оформлением.");
         }
+    }
+
+    private String validatePaymentCard(UUID customerId, OrderCreateRequest request) {
+        if (request.paymentMethod() == PaymentMethod.ONLINE_TEST) {
+            if (request.paymentCardId() == null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "PAYMENT_CARD_REQUIRED", "Выберите карту для оплаты");
+            }
+            return paymentCards.requireLastFour(customerId, request.paymentCardId());
+        }
+        if (request.paymentCardId() != null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "PAYMENT_CARD_NOT_ALLOWED", "Карта используется только при оплате онлайн");
+        }
+        return null;
     }
 
     private void validateIdempotencyKey(String key) {
@@ -270,6 +288,13 @@ public class OrderService {
                 + encodeField(Boolean.toString(request.acceptCurrentPrices()))
                 + encodeField(request.confirmedPriceFingerprint() == null ? "" : request.confirmedPriceFingerprint())
                 + encodeField(lines);
+        // An omitted card keeps fingerprints of earlier orders valid for exact retries.
+        if (request.paymentMethod() != PaymentMethod.CASH_ON_DELIVERY) {
+            raw += encodeField(request.paymentMethod().name());
+        }
+        if (request.paymentCardId() != null) {
+            raw += encodeField(request.paymentCardId().toString());
+        }
         return sha256(raw);
     }
 
@@ -296,14 +321,15 @@ public class OrderService {
     }
 
     private OrderResponse idempotentResult(CustomerOrder existing, String fingerprint, OrderCreateRequest request) {
-        if (!existing.getRequestFingerprint().equals(fingerprint)
-                && !matchesLegacyRequest(existing, request)) {
+        if (existing.getPaymentMethod() != request.paymentMethod()
+                || (!existing.getRequestFingerprint().equals(fingerprint) && !matchesLegacyCashRequest(existing, request))) {
             throw new ApiException(HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED", "Этот ключ уже использован с другим содержимым заказа");
         }
         return toResponse(existing);
     }
 
-    private boolean matchesLegacyRequest(CustomerOrder order, OrderCreateRequest request) {
+    private boolean matchesLegacyCashRequest(CustomerOrder order, OrderCreateRequest request) {
+        if (request.paymentMethod() != PaymentMethod.CASH_ON_DELIVERY || request.paymentCardId() != null) return false;
         // Preserve retries for orders created before length-prefixed fingerprints.
         // The old hash alone is ambiguous; compare persisted details and line snapshots too.
         String comment = request.comment() == null ? "" : request.comment().strip();
@@ -329,13 +355,18 @@ public class OrderService {
     }
 
     private OrderResponse toResponse(CustomerOrder order) {
+        return toResponse(order, false);
+    }
+
+    private OrderResponse toResponse(CustomerOrder order, boolean includeKitchenSettlement) {
         List<OrderItemResponse> items = orderItemRepository.findAllByOrderIdOrderByDishIdAsc(order.getId())
                 .stream().map(OrderItemResponse::from).toList();
         List<OrderHistoryResponse> history = historyRepository.findAllByOrderIdOrderByCreatedAtAsc(order.getId())
                 .stream().map(OrderHistoryResponse::from).toList();
         return new OrderResponse(
                 order.getId(), order.getId().toString(), order.getCustomerId(), order.getKitchenId(),
-                order.getDeliveryAddress(), order.getPhone(), order.getPaymentMethod(), order.getComment(), order.getStatus(), order.getVersion(),
+                order.getDeliveryAddress(), order.getPhone(), order.getPaymentMethod(),
+                OrderPaymentResponse.from(order, includeKitchenSettlement), order.getComment(), order.getStatus(), order.getVersion(),
                 order.getTotalPrice(), order.getCancellationReason(), order.getCreatedAt(), order.getUpdatedAt(),
                 items, history
         );

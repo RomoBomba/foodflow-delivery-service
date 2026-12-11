@@ -116,7 +116,7 @@ export function DishPage() {
         <aside className="stack dish-aside" aria-label="Покупка и подбор">
           <div className="panel">
             <div className="price" style={{ fontSize: 30 }}>{formatMoney(d.price)}</div>
-            <p className="small muted" style={{ margin: '4px 0 14px' }}>Доставка включена · оплата при получении</p>
+            <p className="small muted" style={{ margin: '4px 0 14px' }}>Доставка включена · оплата картой или при получении</p>
             {isClient && d.available && (
               <div className="row" style={{ marginBottom: 14 }}>
                 <Stepper value={quantity} max={maxQuantity} onChange={setQuantity} label="Количество порций" />

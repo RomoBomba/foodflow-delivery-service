@@ -36,10 +36,6 @@ public class RegistrationService {
 
         User saved = repository.saveAndFlush(user);
 
-        return new UserResponse(
-                saved.getId(),
-                saved.getEmail(),
-                saved.getRole()
-        );
+        return UserResponse.from(saved);
     }
 }

@@ -1,5 +1,6 @@
 package com.foodflow.identity;
 
+import com.foodflow.common.ApiException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +27,24 @@ public class IdentityQueryService {
                 ));
     }
 
+    @Transactional(readOnly = true)
+    public UserResponse getProfile(String email) {
+        return repository.findByEmail(email).map(UserResponse::from)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Пользователь не найден"));
+    }
+
+    @Transactional
+    public UserResponse updateProfile(String email, ProfileUpdateRequest request) {
+        User user = repository.findForUpdateByEmail(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Пользователь не найден"));
+        if (user.getRole() != UserRole.CLIENT) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "ACCESS_DENIED", "Профиль клиента недоступен для этой роли");
+        }
+
+        user.updateProfile(request.firstName(), request.lastName());
+        return UserResponse.from(user);
+    }
+
     @Transactional
     public void lockUser(UUID userId) {
         repository.findByIdForUpdate(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
@@ -33,7 +52,7 @@ public class IdentityQueryService {
 
     @Transactional
     public void grantKitchenRole(UUID userId) {
-        User user = repository.findById(userId)
+        User user = repository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Владелец кухни не найден"

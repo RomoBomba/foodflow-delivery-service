@@ -1,12 +1,15 @@
 package com.foodflow.ordering;
 
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
@@ -39,8 +42,12 @@ public class CustomerOrder {
     @Column(nullable = false, length = 20)
     private String phone;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "payment_method", nullable = false, length = 30)
-    private String paymentMethod = "CASH_ON_DELIVERY";
+    private PaymentMethod paymentMethod;
+
+    @OneToOne(mappedBy = "order", cascade = CascadeType.PERSIST, fetch = FetchType.LAZY)
+    private OrderPayment payment;
 
     @Column(length = 500)
     private String comment;
@@ -75,7 +82,9 @@ public class CustomerOrder {
             String deliveryAddress,
             String phone,
             String comment,
-            BigDecimal totalPrice
+            BigDecimal totalPrice,
+            PaymentMethod paymentMethod,
+            String paymentCardLastFour
     ) {
         this.customerId = customerId;
         this.kitchenId = kitchenId;
@@ -88,6 +97,10 @@ public class CustomerOrder {
         this.status = OrderStatus.CREATED;
         this.createdAt = Instant.now();
         this.updatedAt = this.createdAt;
+        this.paymentMethod = paymentMethod;
+        if (paymentMethod == PaymentMethod.ONLINE_TEST) {
+            this.payment = new OrderPayment(this, paymentCardLastFour);
+        }
     }
 
     public UUID getId() { return id; }
@@ -97,7 +110,8 @@ public class CustomerOrder {
     public String getRequestFingerprint() { return requestFingerprint; }
     public String getDeliveryAddress() { return deliveryAddress; }
     public String getPhone() { return phone; }
-    public String getPaymentMethod() { return paymentMethod; }
+    public PaymentMethod getPaymentMethod() { return paymentMethod; }
+    OrderPayment getPayment() { return payment; }
     public String getComment() { return comment; }
     public OrderStatus getStatus() { return status; }
     public BigDecimal getTotalPrice() { return totalPrice; }
@@ -110,6 +124,9 @@ public class CustomerOrder {
         this.status = status;
         this.cancellationReason = reason;
         this.updatedAt = Instant.now();
+        if (status == OrderStatus.CANCELLED && payment != null) {
+            payment.refund(updatedAt);
+        }
     }
 
 }

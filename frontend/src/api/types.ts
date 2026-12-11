@@ -10,6 +10,8 @@ export interface User {
   id: UUID;
   email: string;
   role: UserRole;
+  firstName: string | null;
+  lastName: string | null;
 }
 
 export interface NamedRef {
@@ -119,6 +121,31 @@ export interface Cart {
 
 export type OrderStatus = 'CREATED' | 'PREPARING' | 'DELIVERING' | 'COMPLETED' | 'CANCELLED';
 
+export type PaymentMethod = 'CASH_ON_DELIVERY' | 'ONLINE_TEST';
+
+export interface PaymentCardInput {
+  lastFour: string;
+  expiry: string;
+}
+
+export interface PaymentCard extends PaymentCardInput {
+  id: UUID;
+}
+
+export interface OrderPayment {
+  status: 'PAID' | 'REFUNDED';
+  amount: number;
+  cardLastFour: string | null;
+  paidAt: Instant;
+  refundedAmount: number;
+  refundedAt: Instant | null;
+  settlement: {
+    commissionRate: number;
+    commissionAmount: number;
+    kitchenAmount: number;
+  } | null;
+}
+
 export interface OrderItem {
   id: UUID;
   dishId: UUID;
@@ -146,7 +173,8 @@ export interface Order {
   kitchenId: UUID;
   deliveryAddress: string;
   phone: string;
-  paymentMethod: string;
+  paymentMethod: PaymentMethod;
+  payment: OrderPayment | null;
   comment: string | null;
   status: OrderStatus;
   version: number;
@@ -162,6 +190,8 @@ export interface OrderCreateRequest {
   deliveryAddress: string;
   phone: string;
   comment: string | null;
+  paymentMethod?: PaymentMethod;
+  paymentCardId?: UUID;
   items: { dishId: UUID; quantity: number }[];
   acceptCurrentPrices: boolean;
   confirmedPriceFingerprint: string | null;

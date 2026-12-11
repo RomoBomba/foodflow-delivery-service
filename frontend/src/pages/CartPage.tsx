@@ -2,8 +2,9 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ApiError, NetworkError, errorText } from '../api/client';
 import { ordersApi } from '../api/endpoints';
-import type { CartItem, OrderCreateRequest, PriceChangedDetails } from '../api/types';
+import type { CartItem, OrderCreateRequest, PaymentMethod, PriceChangedDetails } from '../api/types';
 import { useToast } from '../components/toast';
+import { CheckoutPaymentDialog } from '../components/PaymentCardDialogs';
 import { Alert, DishPhoto, Empty, ErrorAlert, Field, Loading, Modal, Stepper, describe } from '../components/ui';
 import { countLabel, formatMoney } from '../lib/format';
 import { useDocumentTitle, useSessionDraft } from '../lib/hooks';
@@ -45,6 +46,8 @@ export function CartPage() {
   const [draft, setDraft, clearDraft] = useSessionDraft<Draft>(`ff.checkout.draft.${user!.id}`, EMPTY_DRAFT);
   const [attempt, setAttempt, clearAttempt] = useSessionDraft<Attempt>(`ff.checkout.attempt.${user!.id}`, { key: '', unknownBody: null });
   const [errors, setErrors] = useState<FieldErrors>({});
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH_ON_DELIVERY');
+  const [paymentChoice, setPaymentChoice] = useState<{ body: OrderCreateRequest; amount: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -69,6 +72,7 @@ export function CartPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const selectedPaymentMethod = attempt.unknownBody ? attempt.unknownBody.paymentMethod ?? 'CASH_ON_DELIVERY' : paymentMethod;
   const items = cart.cart.items;
   const blocked = items.filter(isBlocked);
   const currentKey = () => {
@@ -173,15 +177,20 @@ export function CartPage() {
     event.preventDefault();
     const fieldErrors = validate();
     setErrors(fieldErrors);
-    if (submitting || attempt.unknownBody || hasErrors(fieldErrors) || blocked.length > 0 || items.length === 0) return;
+    if (submitting || paymentChoice || attempt.unknownBody || hasErrors(fieldErrors) || blocked.length > 0 || items.length === 0) return;
     const body: OrderCreateRequest = {
       deliveryAddress: draft.deliveryAddress.trim(),
       phone: draft.phone.trim(),
       comment: draft.comment.trim() || null,
+      paymentMethod,
       items: items.map((item) => ({ dishId: item.dishId, quantity: item.quantity })),
       acceptCurrentPrices: false,
       confirmedPriceFingerprint: null,
     };
+    if (body.paymentMethod === 'ONLINE_TEST') {
+      setPaymentChoice({ body, amount: cart.cart.totalPrice });
+      return;
+    }
     void send(currentKey(), body);
   };
 
@@ -362,13 +371,22 @@ export function CartPage() {
               onBlur={() => blur('comment')}
             />
           </Field>
-          <div className="pay">
-            <span aria-hidden="true" style={{ width: 18, height: 18, borderRadius: '50%', border: '5px solid var(--accent)', flex: 'none' }} />
-            <div>
-              <b>Оплата при получении</b>
-              <div className="small muted">онлайн-оплаты в учебной версии нет</div>
-            </div>
-          </div>
+          <fieldset className="payment-method" disabled={submitting || attempt.unknownBody !== null}>
+            <legend>Способ оплаты</legend>
+            <label className="pay">
+              <input type="radio" name="payment" checked={selectedPaymentMethod === 'CASH_ON_DELIVERY'}
+                onChange={() => setPaymentMethod('CASH_ON_DELIVERY')} />
+              <b>При получении</b>
+            </label>
+            <label className="pay">
+              <input type="radio" name="payment" checked={selectedPaymentMethod === 'ONLINE_TEST'}
+                onChange={() => setPaymentMethod('ONLINE_TEST')} />
+              <span>
+                <b>Картой</b>
+                <span className="small muted" style={{ display: 'block' }}>Учебный режим, без списания денег</span>
+              </span>
+            </label>
+          </fieldset>
           <hr className="divider" />
           <div className="total-row">
             <span className="muted">Блюда ({countLabel(cart.portions, ['порция', 'порции', 'порций'])})</span>
@@ -379,11 +397,18 @@ export function CartPage() {
           <p className="tiny muted" style={{ margin: '4px 0 14px' }}>Итоговую сумму рассчитывает и фиксирует сервер.</p>
           <ErrorAlert error={submitError} />
           <button type="submit" className="btn primary lg block mt-12" disabled={submitting || blocked.length > 0 || attempt.unknownBody !== null}>
-            {submitting ? 'Оформляем…' : 'Оформить заказ'}
+            {submitting ? 'Оформляем…' : selectedPaymentMethod === 'ONLINE_TEST' ? 'Оплатить' : 'Оформить заказ'}
           </button>
           {blocked.length > 0 && <p className="tiny mt-8" style={{ color: 'var(--danger)' }}>Уберите недоступные позиции</p>}
         </form>
       </div>
+
+      {paymentChoice && (
+        <CheckoutPaymentDialog amount={paymentChoice.amount} onClose={() => setPaymentChoice(null)} onPay={(card) => {
+          setPaymentChoice(null);
+          void send(currentKey(), { ...paymentChoice.body, paymentCardId: card.id });
+        }} />
+      )}
 
       {priceChange && (
         <Modal
@@ -393,7 +418,7 @@ export function CartPage() {
             <>
               <button type="button" className="btn" onClick={() => setPriceChange(null)}>Вернуться в корзину</button>
               <button type="button" className="btn primary" onClick={confirmPrices} disabled={submitting}>
-                Подтвердить {formatMoney(priceChange.details.updatedTotal)}
+                {priceChange.body.paymentMethod === 'ONLINE_TEST' ? 'Оплатить' : 'Подтвердить'} {formatMoney(priceChange.details.updatedTotal)}
               </button>
             </>
           }

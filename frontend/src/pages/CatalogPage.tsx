@@ -88,7 +88,7 @@ export function CatalogPage() {
       <div className="page-head">
         <div>
           <h1>Домашняя еда рядом</h1>
-          <p className="sub">Блюда одобренных кухонь. Доставка включена в цену, оплата при получении.</p>
+          <p className="sub">Блюда одобренных кухонь. Доставка включена в цену.</p>
         </div>
       </div>
 

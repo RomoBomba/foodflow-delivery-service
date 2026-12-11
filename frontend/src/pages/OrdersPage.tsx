@@ -119,13 +119,16 @@ function OrderDetail({ order, kitchen, onChanged }: { order: Order; kitchen?: st
   const durations = transitionDurations(order.history);
   const [busy, setBusy] = useState(false);
   const stepIndex = ORDER_FLOW.indexOf(order.status);
+  const maskedCard = order.payment?.cardLastFour ? ' •••• ' + order.payment.cardLastFour : '';
   const historyTime = (status: string) => order.history.find((h) => h.toStatus === status)?.createdAt;
 
   const cancel = async () => {
     setBusy(true);
     try {
-      await ordersApi.cancel(order.id, order.version);
-      toast('Заказ отменён, порции возвращены кухне', 'ok');
+      const cancelled = await ordersApi.cancel(order.id, order.version);
+      toast(cancelled.payment?.status === 'REFUNDED'
+        ? 'Заказ отменён, тестовая оплата возвращена'
+        : 'Заказ отменён, порции возвращены кухне', 'ok');
     } catch (error) {
       toast(
         isApiError(error, 'ORDER_VERSION_CONFLICT') ? 'Заказ изменился. Проверьте обновлённую карточку.' :
@@ -204,7 +207,12 @@ function OrderDetail({ order, kitchen, onChanged }: { order: Order; kitchen?: st
             <dt>Адрес</dt><dd>{order.deliveryAddress}</dd>
             <dt>Телефон</dt><dd>{order.phone}</dd>
             {order.comment && (<><dt>Комментарий</dt><dd>{order.comment}</dd></>)}
-            <dt>Оплата</dt><dd>При получении</dd>
+            <dt>Оплата</dt>
+            <dd>{order.payment
+              ? order.payment.status === 'REFUNDED'
+                ? 'Возврат на карту' + maskedCard + ' · ' + formatMoney(order.payment.refundedAmount)
+                : 'Оплачено картой' + maskedCard + ' · ' + formatMoney(order.payment.amount)
+              : 'При получении'}</dd>
           </dl>
           <hr className="divider" />
           {order.status === 'CREATED' && (
@@ -255,7 +263,10 @@ function OrderDetail({ order, kitchen, onChanged }: { order: Order; kitchen?: st
             </>
           }
         >
-          <p className="small">Заказ на {formatMoney(order.totalPrice)} будет отменён, порции вернутся кухне.</p>
+          <p className="small">
+            Заказ на {formatMoney(order.totalPrice)} будет отменён, порции вернутся кухне.
+            {order.payment?.status === 'PAID' && ' Тестовая оплата вернётся полностью.'}
+          </p>
         </Modal>
       )}
     </div>

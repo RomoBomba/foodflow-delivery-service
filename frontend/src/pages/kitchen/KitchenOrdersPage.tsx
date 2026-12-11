@@ -56,7 +56,11 @@ export function KitchenOrdersPage() {
   const today = new Date().toDateString();
   const todayOrders = list.filter((o) => new Date(o.createdAt).toDateString() === today);
   const revenue = list.filter((o) => o.status === 'COMPLETED' && o.history.some((entry) =>
-    entry.toStatus === 'COMPLETED' && new Date(entry.createdAt).toDateString() === today)).reduce((s, o) => s + o.totalPrice, 0);
+    entry.toStatus === 'COMPLETED' && new Date(entry.createdAt).toDateString() === today))
+    .reduce((cents, order) => {
+      const earned = order.paymentMethod === 'ONLINE_TEST' ? order.payment?.settlement?.kitchenAmount ?? 0 : order.totalPrice;
+      return cents + Math.round(earned * 100);
+    }, 0) / 100;
 
   return (
     <>
@@ -132,7 +136,9 @@ export function KitchenOrdersPage() {
       {rejecting && (
         <ReasonModal
           title={`Отклонить заказ № ${shortOrderNumber(rejecting.orderNumber)}?`}
-          description="Клиент увидит причину. Порции вернутся в остаток."
+          description={rejecting.payment?.status === 'PAID'
+            ? 'Клиент увидит причину. Порции вернутся в остаток, тестовая оплата будет полностью возвращена.'
+            : 'Клиент увидит причину. Порции вернутся в остаток.'}
           confirmLabel="Отклонить заказ"
           onClose={() => setRejecting(null)}
           onConfirm={async (reason) => {
@@ -150,6 +156,7 @@ function OrderCard({ order, busy, onNext, onReject }: { order: Order; busy: bool
   const next = NEXT[order.status];
   const portions = order.items.reduce((s, i) => s + i.quantity, 0);
   const finished = order.status === 'COMPLETED' || order.status === 'CANCELLED';
+  const settlement = order.payment?.settlement;
   return (
     <article className={`oc${order.status === 'CREATED' ? ' new' : ''}`} aria-label={`Заказ ${shortOrderNumber(order.orderNumber)}`}>
       <div className="row between top">
@@ -157,6 +164,13 @@ function OrderCard({ order, busy, onNext, onReject }: { order: Order; busy: bool
         {finished ? <OrderStatusBadge status={order.status} /> : <span className="strong num">{formatMoney(order.totalPrice)}</span>}
       </div>
       {!finished && <div className="mt-8"><OrderStageTimer order={order} /></div>}
+      {order.payment && (
+        <p className="small muted mt-8">
+          {order.payment.status === 'REFUNDED'
+            ? 'Тестовый возврат · ' + formatMoney(order.payment.refundedAmount)
+            : 'Тестовая оплата'}
+        </p>
+      )}
       {finished ? (
         <div className="addr mt-8">
           {countLabel(portions, ['порция', 'порции', 'порций'])} · {formatMoney(order.totalPrice)}
@@ -183,6 +197,17 @@ function OrderCard({ order, busy, onNext, onReject }: { order: Order; busy: bool
             )}
           </div>
         </>
+      )}
+      {settlement && (
+        <dl className="order-settlement" aria-label="Расчёт кухни">
+          <div>
+            <dt>Комиссия FoodFlow ({new Intl.NumberFormat('ru-RU', { style: 'percent' }).format(settlement.commissionRate)})</dt>
+            <dd>{formatMoney(settlement.commissionAmount)}</dd>
+          </div>
+          <div>
+            <dt>Начислено кухне</dt><dd>{formatMoney(settlement.kitchenAmount)}</dd>
+          </div>
+        </dl>
       )}
     </article>
   );

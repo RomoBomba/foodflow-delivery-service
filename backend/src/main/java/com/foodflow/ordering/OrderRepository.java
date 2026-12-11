@@ -1,6 +1,7 @@
 package com.foodflow.ordering;
 
 import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -11,9 +12,13 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface OrderRepository extends JpaRepository<CustomerOrder, UUID> {
+    @EntityGraph(attributePaths = "payment")
     Optional<CustomerOrder> findByCustomerIdAndIdempotencyKey(UUID customerId, String idempotencyKey);
+    @EntityGraph(attributePaths = "payment")
     List<CustomerOrder> findAllByCustomerIdOrderByCreatedAtDesc(UUID customerId);
+    @EntityGraph(attributePaths = "payment")
     List<CustomerOrder> findAllByKitchenIdOrderByCreatedAtDesc(UUID kitchenId);
+    @EntityGraph(attributePaths = "payment")
     Optional<CustomerOrder> findByIdAndCustomerId(UUID id, UUID customerId);
     Optional<CustomerOrder> findByIdAndKitchenId(UUID id, UUID kitchenId);
 

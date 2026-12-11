@@ -93,7 +93,12 @@ class SchemaUpgradeTest {
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update("UPDATE reservations SET status = 'UNKNOWN'"))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class)).isEqualTo(12);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM orders WHERE payment_method = 'CASH_ON_DELIVERY'", Integer.class))
+                .isEqualTo(5);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM order_payments", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT first_name FROM users WHERE id = ?", String.class, user)).isNull();
+        assertThat(jdbc.queryForObject("SELECT last_name FROM users WHERE id = ?", String.class, user)).isNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class)).isEqualTo(15);
     }
 
     private void insertReview(JdbcTemplate jdbc, UUID order, UUID item, UUID user, UUID dish, boolean visible) {
