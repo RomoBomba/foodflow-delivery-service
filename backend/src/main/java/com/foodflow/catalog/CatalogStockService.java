@@ -14,7 +14,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Participates in the caller's cart/order transaction; never commits stock independently. */
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
 public class CatalogStockService {

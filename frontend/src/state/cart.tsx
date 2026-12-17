@@ -17,11 +17,9 @@ export type AddResult = { status: 'added'; cart: Cart } | { status: 'kitchen-mis
 
 interface CartContextValue {
   cart: Cart;
-  /** Корзина доступна только роли CLIENT. */
   enabled: boolean;
   portions: number;
   refresh: () => Promise<Cart>;
-  /** POST прибавляет количество; при 409 CART_KITCHEN_MISMATCH нужен явный повтор с confirm. */
   add: (dishId: UUID, quantity: number, confirmReplaceKitchen?: boolean) => Promise<AddResult>;
   addBatch: (items: CartBatchItem[], confirmReplaceKitchen?: boolean) => Promise<AddResult>;
   setQuantity: (dishId: UUID, quantity: number) => Promise<Cart>;
@@ -59,8 +57,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
         return { status: 'added', cart: next };
       } catch (error) {
         if (isApiError(error, 'CART_KITCHEN_MISMATCH')) return { status: 'kitchen-mismatch' };
-        // POST корзины не идемпотентен: после ошибки перечитываем корзину,
-        // но не повторяем добавление автоматически (docs/API.md).
         refresh().catch(() => undefined);
         throw error;
       }

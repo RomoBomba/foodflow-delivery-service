@@ -19,14 +19,8 @@ interface Draft {
   comment: string;
 }
 
-/**
- * Попытка оформления: один Idempotency-Key живёт до успешного заказа. Пока исход
- * неизвестен (сеть), новый ключ не создаётся; после бизнес-отказа тот же ключ
- * можно использовать для исправленного запроса (FR-14, docs/API.md).
- */
 interface Attempt {
   key: string;
-  /** Тело последней отправки, если её исход неизвестен. */
   unknownBody: OrderCreateRequest | null;
 }
 
@@ -73,12 +67,10 @@ function CustomerCart({ user }: { user: User }) {
       .then(() => setLoadError(null))
       .catch(setLoadError)
       .finally(() => setLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     if (attempt.unknownBody) setNetworkFailed(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const selectedPaymentMethod = attempt.unknownBody ? attempt.unknownBody.paymentMethod ?? 'CASH_ON_DELIVERY' : paymentMethod;
@@ -113,12 +105,10 @@ function CustomerCart({ user }: { user: User }) {
 
   const validate = (): FieldErrors => {
     const result: FieldErrors = {};
-    const address = validateAddress(draft.deliveryAddress);
-    if (address) result.deliveryAddress = address;
-    const phone = validatePhone(draft.phone);
-    if (phone) result.phone = phone;
-    const comment = validateOptional(draft.comment, 500);
-    if (comment) result.comment = comment;
+    for (const field of ['deliveryAddress', 'phone', 'comment'] as const) {
+      const message = validateField(field, draft[field]);
+      if (message) result[field] = message;
+    }
     return result;
   };
 
@@ -126,7 +116,6 @@ function CustomerCart({ user }: { user: User }) {
     setSubmitting(true);
     setSubmitError(null);
     setReusedKey(false);
-    // Persist before sending: a reload or lost response must retry the same request.
     setAttempt({ key, unknownBody: body });
     try {
       const order = await ordersApi.create(key, body);
@@ -138,7 +127,6 @@ function CustomerCart({ user }: { user: User }) {
       navigate(`/orders/${order.id}`, { state: { created: true } });
     } catch (error) {
       if (error instanceof NetworkError || (error instanceof ApiError && error.status >= 500)) {
-        // Исход неизвестен: сохраняем ключ и тело, повтор будет с ними же.
         setAttempt({ key, unknownBody: body });
         setNetworkFailed(true);
         return;
@@ -159,7 +147,6 @@ function CustomerCart({ user }: { user: User }) {
         void cart.refresh().catch(() => undefined);
         return;
       case 'IDEMPOTENCY_KEY_REUSED':
-        // Предыдущая попытка с этим ключом уже создала заказ.
         setAttempt({ key: newIdempotencyKey(), unknownBody: null });
         setReusedKey(true);
         void cart.refresh().catch(() => undefined);

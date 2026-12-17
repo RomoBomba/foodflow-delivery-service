@@ -76,7 +76,6 @@ export function PreferencesPage() {
       prefs.setData(saved);
       setForm(fromPrefs(saved));
       setShowErrors(false);
-      // Обновляем предупреждения; содержимое корзины сохраняется.
       await cart.refresh().catch(() => null);
       toast('Предпочтения сохранены', 'ok');
     } catch (error) {

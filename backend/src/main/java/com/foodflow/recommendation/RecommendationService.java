@@ -104,7 +104,6 @@ public class RecommendationService {
                 .sorted(byHistoryFrequency(item -> categoryFrequency.get(item.dish().category().id())))
                 .toList();
 
-        // Give repeat orders and discovery equal space, then fill any unused slots from the other group.
         int repeatLimit = Math.min(orderedBefore.size(),
                 Math.max(ORDER_HISTORY_SUGGESTION_LIMIT / 2, ORDER_HISTORY_SUGGESTION_LIMIT - similar.size()));
         return Stream.concat(
@@ -124,7 +123,6 @@ public class RecommendationService {
                 .thenComparing(item -> item.dish().id());
     }
 
-    /** Applies the same personalised score as recommendations while preserving catalog filters and response shape. */
     @Transactional(readOnly = true)
     public DishPageResponse findCatalogSorted(
             String email,
@@ -141,7 +139,6 @@ public class RecommendationService {
                 availableOnly, dish -> true);
         List<RecommendationDishResponse> ordered = new ArrayList<>(ranking.dishes());
         if (!ranking.scoringEnabled()) {
-            // With an empty preference profile the specification calls for the ordinary catalog, not an invented score.
             ordered.sort(Comparator
                     .comparing((RecommendationDishResponse item) -> item.dish().price())
                     .thenComparing(item -> item.dish().id()));

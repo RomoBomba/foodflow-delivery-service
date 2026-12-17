@@ -1,6 +1,3 @@
-# Local HTTP: frontend + backend + PostgreSQL, no TLS certificate required.
-# Requires Docker Compose 2.24.4+ (!override).
-# docker compose -f compose.yaml -f compose.dev.yaml up --build -d
 services:
   nginx:
     ports: !override

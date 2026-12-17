@@ -9,7 +9,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Чистые юнит-тесты логики остатков блюда: резерв, возврат порций, архив (без БД). */
 class DishTest {
 
     private Dish dishWith(int portions) {
@@ -37,7 +36,7 @@ class DishTest {
     void reserveRejectsMoreThanAvailableWithoutChangingStock() {
         Dish dish = dishWith(3);
         assertThatThrownBy(() -> dish.reservePortions(4)).isInstanceOf(IllegalStateException.class);
-        assertThat(dish.getAvailablePortions()).isEqualTo(3); // остаток не тронут
+        assertThat(dish.getAvailablePortions()).isEqualTo(3);
     }
 
     @Test

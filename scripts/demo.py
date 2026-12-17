@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Prepare the FoodFlow showcase catalog and optionally run the order and refund example."""
 import argparse
 import http.cookiejar
 import json

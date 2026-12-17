@@ -17,7 +17,6 @@ interface ItemDraft {
 
 interface Loaded {
   order: Order;
-  /** Свои отзывы, включая скрытые: повторная оценка такой позиции запрещена. */
   existing: Map<string, Review>;
 }
 

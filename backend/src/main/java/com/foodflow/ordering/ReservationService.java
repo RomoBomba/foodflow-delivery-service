@@ -25,7 +25,6 @@ public class ReservationService {
     public void release(UUID orderId) { finish(orderId, ReservationStatus.RELEASED); }
     public void consume(UUID orderId) { finish(orderId, ReservationStatus.CONSUMED); }
 
-    // The caller holds the order lock; every reservation mutation uses that same lock.
     private void finish(UUID orderId, ReservationStatus target) {
         for (OrderItem item : items.findAllByOrderIdOrderByDishIdAsc(orderId)) {
             Reservation reservation = reservations.findByOrderItemId(item.getId())

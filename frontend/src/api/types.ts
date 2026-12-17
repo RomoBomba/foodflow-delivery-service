@@ -1,5 +1,3 @@
-// Типы повторяют DTO backend (пакет com.foodflow). UUID и даты приходят строками,
-// BigDecimal — числом в рублях (docs/API.md).
 
 export type UUID = string;
 export type Instant = string;

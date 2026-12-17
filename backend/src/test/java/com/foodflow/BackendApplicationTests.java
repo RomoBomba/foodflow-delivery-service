@@ -88,7 +88,6 @@ class BackendApplicationTests {
 
     @BeforeEach
     void fixtures() {
-        // Only the disposable Testcontainers database is ever cleaned.
         jdbc.execute("TRUNCATE users CASCADE");
         if (passwordHash == null) passwordHash = passwords.encode(PASSWORD);
         clientId = insertUser(CLIENT, "CLIENT");

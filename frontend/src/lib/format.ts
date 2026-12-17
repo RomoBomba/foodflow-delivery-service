@@ -7,7 +7,6 @@ const money = new Intl.NumberFormat('ru-RU', {
   maximumFractionDigits: 2,
 });
 
-/** Денежные значения считает сервер; здесь только вывод (FR-12). */
 export function formatMoney(value: number): string {
   return money.format(value);
 }
@@ -33,12 +32,10 @@ export function formatDate(iso: string): string {
   return dateOnly.format(new Date(iso));
 }
 
-/** Средняя оценка до одного знака: 4 → «4,0» (FR-20). */
 export function formatRating(value: number): string {
   return value.toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 }
 
-/** Выбор формы слова: plural(5, ['отзыв', 'отзыва', 'отзывов']). */
 export function plural(count: number, forms: [string, string, string]): string {
   const n = Math.abs(count) % 100;
   const n1 = n % 10;
@@ -84,7 +81,6 @@ export const KITCHEN_STATUS_CLASS: Record<KitchenStatus, string> = {
   BLOCKED: 's-blocked',
 };
 
-/** Короткий номер для интерфейса: orderNumber сейчас совпадает с UUID (docs/API.md). */
 export function shortOrderNumber(orderNumber: string): string {
   const compact = orderNumber.replace(/-/g, '');
   return compact.length > 6 ? `…${compact.slice(-6)}` : orderNumber;

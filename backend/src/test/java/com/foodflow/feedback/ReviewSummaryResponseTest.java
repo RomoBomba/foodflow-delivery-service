@@ -6,7 +6,6 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Чистые юнит-тесты маппинга агрегата отзывов в ответ (без БД). */
 class ReviewSummaryResponseTest {
 
     private static final UUID DISH = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -56,11 +55,8 @@ class ReviewSummaryResponseTest {
 
     @Test
     void computesRepeatPercentHalfUp() {
-        // 2 из 3 → 66.7% → 67
         assertThat(ReviewSummaryResponse.from(DISH, aggregate(3L, 4.0, 2L, 3L)).repeatOrderPercent()).isEqualTo(67);
-        // 1 из 3 → 33.3% → 33
         assertThat(ReviewSummaryResponse.from(DISH, aggregate(3L, 4.0, 1L, 3L)).repeatOrderPercent()).isEqualTo(33);
-        // 3 из 8 → 37.5% → 38 (half-up)
         assertThat(ReviewSummaryResponse.from(DISH, aggregate(8L, 4.0, 3L, 8L)).repeatOrderPercent()).isEqualTo(38);
     }
 

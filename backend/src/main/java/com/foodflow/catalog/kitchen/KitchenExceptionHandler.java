@@ -1,5 +1,6 @@
 package com.foodflow.catalog.kitchen;
 
+import com.foodflow.common.ApiErrorResponse;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -8,7 +9,6 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestControllerAdvice(assignableTypes = {
@@ -19,32 +19,14 @@ public class KitchenExceptionHandler {
 
     @ExceptionHandler(com.foodflow.common.ApiException.class)
     public ResponseEntity<Map<String, Object>> handleApi(com.foodflow.common.ApiException exception) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("code", exception.getCode());
-        body.put("message", exception.getMessage());
-        body.putAll(exception.getDetails());
-        return ResponseEntity.status(exception.getStatus()).body(body);
+        return ApiErrorResponse.from(exception);
     }
-
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<?> handleValidation(
             MethodArgumentNotValidException exception
     ) {
-        Map<String, String> fields = new LinkedHashMap<>();
-
-        exception.getBindingResult().getFieldErrors().forEach(error ->
-                fields.putIfAbsent(
-                        error.getField(),
-                        error.getDefaultMessage()
-                )
-        );
-
-        return ResponseEntity.badRequest().body(Map.of(
-                "code", "VALIDATION_ERROR",
-                "message", "Проверьте поля заявки",
-                "fields", fields
-        ));
+        return ApiErrorResponse.validation(exception, "Проверьте поля заявки");
     }
 
     @ExceptionHandler(ResponseStatusException.class)

@@ -63,7 +63,6 @@ export function KitchenStatusBadge({ status }: { status: KitchenStatus }) {
   return <span className={`status ${KITCHEN_STATUS_CLASS[status]}`}>{KITCHEN_STATUS_LABEL[status]}</span>;
 }
 
-/** Фото блюда; при отсутствии или ошибке загрузки — стандартное изображение (FR-09). */
 export function DishPhoto({ url, name, className = '', label }: { url: string | null; name: string; className?: string; label?: ReactNode }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [url]);
@@ -173,7 +172,6 @@ export function Field({
   );
 }
 
-/** Свойства aria для поля с ошибкой/подсказкой. */
 export function describe(id: string, error?: string | null, hint?: boolean) {
   return {
     id,
@@ -239,7 +237,6 @@ export function Modal({
   );
 }
 
-/** Окно с обязательной причиной (отказ кухни, блокировка, скрытие отзыва). */
 export function ReasonModal({
   title,
   description,

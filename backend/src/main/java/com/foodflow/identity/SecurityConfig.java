@@ -81,7 +81,6 @@ public class SecurityConfig {
         response.setStatus(status);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.setContentType("application/json");
-        // Fixed messages only: never return credentials or exception details.
         response.getWriter().write(status == 401
                 ? "{\"code\":\"AUTHENTICATION_REQUIRED\",\"message\":\"Требуется вход с верными учётными данными\"}"
                 : "{\"code\":\"ACCESS_DENIED\",\"message\":\"Доступ запрещён или неверен CSRF-токен\"}");

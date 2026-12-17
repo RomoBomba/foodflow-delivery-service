@@ -1,12 +1,12 @@
 package com.foodflow.catalog.dish;
 
+import com.foodflow.common.ApiErrorResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestControllerAdvice(assignableTypes = {
@@ -19,20 +19,7 @@ public class DishExceptionHandler {
     public ResponseEntity<?> handleValidation(
             MethodArgumentNotValidException exception
     ) {
-        Map<String, String> fields = new LinkedHashMap<>();
-
-        exception.getBindingResult().getFieldErrors().forEach(error ->
-                fields.putIfAbsent(
-                        error.getField(),
-                        error.getDefaultMessage()
-                )
-        );
-
-        return ResponseEntity.badRequest().body(Map.of(
-                "code", "VALIDATION_ERROR",
-                "message", "Проверьте поля блюда",
-                "fields", fields
-        ));
+        return ApiErrorResponse.validation(exception, "Проверьте поля блюда");
     }
 
     @ExceptionHandler(ResponseStatusException.class)

@@ -79,7 +79,6 @@ public class CatalogService {
         };
 
         var specification = publicDishes(kitchenId, categoryId, minPrice, maxPrice, availableOnly);
-        // JPA offsets are ints, although Spring's PageRequest computes a long offset.
         if ((long) page * size > Integer.MAX_VALUE) {
             long total = dishRepository.count(specification);
             return new DishPageResponse(java.util.List.of(), page, size, total,

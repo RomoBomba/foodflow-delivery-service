@@ -41,7 +41,6 @@ export const authApi = {
     api<User>('/api/auth/me/delivery', { method: 'PUT', json: { deliveryAddress, phone } }),
   register: (email: string, password: string) =>
     api<User>('/api/auth/register', { method: 'POST', json: { email, password } }),
-  // Вход принимает form-urlencoded (Spring Security formLogin).
   login: (email: string, password: string) =>
     api<void>('/api/auth/login', { method: 'POST', form: { email, password }, silent401: true }),
   logout: () => api<void>('/api/auth/logout', { method: 'POST', silent401: true }),

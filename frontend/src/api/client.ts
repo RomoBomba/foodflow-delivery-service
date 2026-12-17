@@ -1,5 +1,3 @@
-// HTTP-клиент FoodFlow: относительные URL (/api), cookie сессии и CSRF-токен
-// в заголовке для всех изменяющих запросов (docs/API.md, «Сессия и CSRF»).
 
 export interface ApiErrorBody {
   code?: string;
@@ -26,7 +24,6 @@ export class ApiError extends Error {
   }
 }
 
-/** Сеть недоступна или ответ потерян: исход запроса неизвестен. */
 export class NetworkError extends Error {
   constructor() {
     super('Нет связи с сервером. Проверьте подключение и повторите попытку.');
@@ -46,7 +43,6 @@ export function defaultMessage(status: number): string {
 type Listener = () => void;
 const unauthorizedListeners = new Set<Listener>();
 
-/** Сессия истекла или пользователь вышел в другой вкладке. */
 export function onUnauthorized(listener: Listener): () => void {
   unauthorizedListeners.add(listener);
   return () => unauthorizedListeners.delete(listener);
@@ -73,7 +69,6 @@ async function loadCsrf(): Promise<CsrfToken> {
   return body;
 }
 
-/** CSRF-токен привязан к сессии; после входа и выхода его нужно получить заново. */
 export function getCsrf(force = false): Promise<CsrfToken> {
   if (csrf && !force) return Promise.resolve(csrf);
   if (!csrfPending) {
@@ -96,7 +91,6 @@ export interface RequestOptions {
   json?: unknown;
   form?: Record<string, string>;
   headers?: Record<string, string>;
-  /** Не сообщать глобально о 401 (например, при проверке текущей сессии). */
   silent401?: boolean;
   signal?: AbortSignal;
 }
@@ -156,14 +150,12 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   const mutating = method !== 'GET';
   let response = await send(path, options, mutating ? await getCsrf() : null);
 
-  // Security отклоняет запрос до бизнес-логики: обновляем CSRF и пробуем один раз.
-  // ACCESS_DENIED также может означать запрет роли; второй 403 отдаём вызывающему коду.
   if (mutating && response.status === 403) {
     const probe = await response.clone().text();
     let securityRejection = !probe;
     try {
       securityRejection ||= JSON.parse(probe).code === 'ACCESS_DENIED';
-    } catch { /* неизвестный ответ прокси не повторяем */ }
+    } catch { }
     if (securityRejection) {
       response = await send(path, options, await getCsrf(true));
     }
@@ -186,7 +178,6 @@ export function isApiError(error: unknown, code?: string): error is ApiError {
   return error instanceof ApiError && (code === undefined || error.code === code);
 }
 
-/** Текст ошибки для показа пользователю; для 5xx добавляет идентификатор запроса (NFR-09). */
 export function errorText(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status >= 500 && error.requestId) {

@@ -38,7 +38,6 @@ public class RequestIdFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, response);
         } finally {
             long elapsedMs = (System.nanoTime() - started) / 1_000_000;
-            // Do not log query strings, request bodies, addresses, phone numbers, cookies or credentials.
             log.info("request_id={} method={} path={} status={} duration_ms={}",
                     requestId, request.getMethod(), request.getRequestURI(),
                     response.getStatus(), elapsedMs);

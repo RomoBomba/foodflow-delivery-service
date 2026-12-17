@@ -1,6 +1,5 @@
 package com.foodflow.common;
 
-/** Format checks only; no verification of ownership or delivery. */
 public final class ContactValidation {
     private ContactValidation() { }
 

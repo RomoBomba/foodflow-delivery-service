@@ -105,7 +105,6 @@ public class OrderUpdatesSocket extends TextWebSocketHandler {
         try {
             connection.socket().close(status);
         } catch (IOException | RuntimeException closed) {
-            // The transport can close while the session is being removed.
         }
     }
 }

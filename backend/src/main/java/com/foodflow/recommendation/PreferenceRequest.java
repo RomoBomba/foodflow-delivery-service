@@ -22,7 +22,6 @@ public record PreferenceRequest(
     }
 
     private static Set<UUID> immutableSet(Set<UUID> values) {
-        // Preserve nulls here so the service can return a structured 400 instead of an NPE.
         return Collections.unmodifiableSet(values == null ? Set.of() : new HashSet<>(values));
     }
 }

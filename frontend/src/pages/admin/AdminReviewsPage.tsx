@@ -13,7 +13,6 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'all', label: 'Все' },
 ];
 
-/** Название блюда по dishId: в ReviewResponse его нет, берём из публичной карточки. */
 function useDishNames(ids: string[]) {
   const [names, setNames] = useState<Record<string, string>>({});
   const key = [...new Set(ids)].sort().join(',');
@@ -34,7 +33,6 @@ function useDishNames(ids: string[]) {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   return names;
 }

@@ -30,7 +30,6 @@ public interface OrderRepository extends JpaRepository<CustomerOrder, UUID> {
     List<CustomerOrder> findAllByKitchenIdOrderByCreatedAtDesc(UUID kitchenId);
     @EntityGraph(attributePaths = "payment")
     Optional<CustomerOrder> findByIdAndCustomerId(UUID id, UUID customerId);
-    Optional<CustomerOrder> findByIdAndKitchenId(UUID id, UUID kitchenId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from CustomerOrder o where o.id = :id and o.customerId = :ownerId")

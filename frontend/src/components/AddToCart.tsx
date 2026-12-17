@@ -14,11 +14,6 @@ interface Pending {
   quantity: number;
 }
 
-/**
- * Добавление в корзину. Корзина хранит блюда одной кухни: при 409
- * CART_KITCHEN_MISMATCH спрашиваем согласие и только потом повторяем
- * запрос с confirmReplaceKitchen=true (FR-11).
- */
 export function useAddToCart(): { add: (dish: CatalogDish, quantity?: number) => Promise<boolean>; busyId: string | null; dialog: ReactNode } {
   const cart = useCart();
   const toast = useToast();
@@ -87,7 +82,6 @@ export function useAddToCart(): { add: (dish: CatalogDish, quantity?: number) =>
   return { add, busyId, dialog };
 }
 
-/** Кнопка покупки с учётом роли и доступности блюда. */
 export function BuyButton({
   dish,
   busy,

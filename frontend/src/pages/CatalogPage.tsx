@@ -48,7 +48,6 @@ export function CatalogPage() {
 
   const catalog = useAsync(() => catalogApi.dishes(query), [JSON.stringify(query), checking]);
 
-  // Request scores for the visible page, including dishes outside the top 100.
   const dishIds = catalog.data?.content.map((dish) => dish.id) ?? [];
   const reco = useAsync<RecommendationPage | null>(
     () => (isClient && dishIds.length > 0 ? preferencesApi.recommendations(0, PAGE_SIZE, dishIds) : Promise.resolve(null)),

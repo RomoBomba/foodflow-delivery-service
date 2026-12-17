@@ -80,7 +80,6 @@ public class OrderService {
         validateAddress(request.deliveryAddress());
         String fingerprint = fingerprint(request);
 
-        // Serialize this customer's checkout before checking the key, including a refilled cart.
         Cart cart = cartRepository.findByUserIdForUpdate(customerId).orElse(null);
         CustomerOrder existing = orderRepository.findByCustomerIdAndIdempotencyKey(customerId, idempotencyKey).orElse(null);
         if (existing != null) return new OrderCreationResult(idempotentResult(existing, fingerprint, request), true);
@@ -95,7 +94,6 @@ public class OrderService {
         ensureRequestMatchesCart(request.items(), cartItems);
         String paymentCardLastFour = validatePaymentCard(customerId, request);
 
-        // Serialize checkouts for the same kitchen. Dish locks below are always acquired by UUID order.
         Kitchen kitchen = stock.lockKitchen(cart.getKitchenId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "KITCHEN_NOT_FOUND", "Кухня не найдена"));
         if (kitchen.getStatus() != KitchenStatus.APPROVED || !kitchen.isAcceptingOrders()) {
@@ -197,7 +195,7 @@ public class OrderService {
         }
         OrderStatus oldStatus = order.getStatus();
         order.changeStatus(OrderStatus.CANCELLED, "Отменено клиентом");
-        orderRepository.flush(); // @Version guards the update before releasing the reservation.
+        orderRepository.flush();
         reservations.release(order.getId());
         OrderStatusHistory cancelled = historyRepository.saveAndFlush(
                 new OrderStatusHistory(order.getId(), oldStatus, OrderStatus.CANCELLED, customerId, "Отменено клиентом"));
@@ -325,7 +323,6 @@ public class OrderService {
                 + encodeField(Boolean.toString(request.acceptCurrentPrices()))
                 + encodeField(request.confirmedPriceFingerprint() == null ? "" : request.confirmedPriceFingerprint())
                 + encodeField(lines);
-        // An omitted card keeps fingerprints of earlier orders valid for exact retries.
         if (request.paymentMethod() != PaymentMethod.CASH_ON_DELIVERY) {
             raw += encodeField(request.paymentMethod().name());
         }
@@ -367,8 +364,6 @@ public class OrderService {
 
     private boolean matchesLegacyCashRequest(CustomerOrder order, OrderCreateRequest request) {
         if (request.paymentMethod() != PaymentMethod.CASH_ON_DELIVERY || request.paymentCardId() != null) return false;
-        // Preserve retries for orders created before length-prefixed fingerprints.
-        // The old hash alone is ambiguous; compare persisted details and line snapshots too.
         String comment = request.comment() == null ? "" : request.comment().strip();
         if (!order.getDeliveryAddress().equals(request.deliveryAddress().strip())
                 || !order.getPhone().equals(normalizePhone(request.phone()))

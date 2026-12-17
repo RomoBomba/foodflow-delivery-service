@@ -10,7 +10,6 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 import java.util.Map;
 
-/** Do not echo parser errors: their messages can contain passwords and other input. */
 @RestControllerAdvice(basePackages = "com.foodflow")
 public class HttpInputExceptionHandler {
     @ExceptionHandler({HttpMessageNotReadableException.class, ServletRequestBindingException.class,

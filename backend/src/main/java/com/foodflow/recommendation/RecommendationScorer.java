@@ -3,11 +3,9 @@ package com.foodflow.recommendation;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
-/** Deterministic MVP scoring; an ingredient count of zero means that criterion is inactive. */
 public final class RecommendationScorer {
     private RecommendationScorer() { }
 
-    /** Counts preserve exact fractions, including scores exactly halfway between two integers. */
     public static Integer calculate(Boolean categoryMatch, int ingredientMatches, int ingredientCount, Boolean kcalMatch) {
         if (ingredientCount < 0 || ingredientMatches < 0 || ingredientMatches > ingredientCount) {
             throw new IllegalArgumentException("Invalid ingredient match counts");

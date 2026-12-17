@@ -4,7 +4,6 @@ import { Empty, ErrorAlert, Loading } from '../../components/ui';
 import { countLabel, formatDate, formatRating } from '../../lib/format';
 import { useAsync, useDocumentTitle } from '../../lib/hooks';
 
-/** Кухня только читает видимые отзывы на свои блюда (FR-21). */
 export function KitchenReviewsPage() {
   useDocumentTitle('Отзывы о кухне');
   const reviews = useAsync(() => kitchenApi.reviews(), []);

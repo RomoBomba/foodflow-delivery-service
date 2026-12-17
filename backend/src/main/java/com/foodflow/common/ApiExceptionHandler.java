@@ -15,7 +15,6 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestControllerAdvice(assignableTypes = {
@@ -32,24 +31,12 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<Map<String, Object>> handle(ApiException exception) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("code", exception.getCode());
-        body.put("message", exception.getMessage());
-        body.putAll(exception.getDetails());
-        return ResponseEntity.status(exception.getStatus()).body(body);
+        return ApiErrorResponse.from(exception);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, Object>> handleValidation(MethodArgumentNotValidException exception) {
-        Map<String, String> fields = new LinkedHashMap<>();
-        exception.getBindingResult().getFieldErrors().forEach(error ->
-                fields.putIfAbsent(error.getField(), error.getDefaultMessage())
-        );
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("code", "VALIDATION_ERROR");
-        body.put("message", "Проверьте поля запроса");
-        body.put("fields", fields);
-        return ResponseEntity.badRequest().body(body);
+        return ApiErrorResponse.validation(exception, "Проверьте поля запроса");
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

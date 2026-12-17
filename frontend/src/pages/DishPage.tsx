@@ -112,7 +112,6 @@ export function DishPage() {
           </p>
         </div>
 
-        {/* Покупка идёт сразу после описания: на узком экране она выше отзывов. */}
         <aside className="stack dish-aside" aria-label="Покупка и подбор">
           <div className="panel">
             <div className="price" style={{ fontSize: 30 }}>{formatMoney(d.price)}</div>

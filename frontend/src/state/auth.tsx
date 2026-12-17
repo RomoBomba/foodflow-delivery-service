@@ -5,9 +5,7 @@ import type { User, UserRole } from '../api/types';
 
 interface AuthContextValue {
   user: User | null;
-  /** Первичная проверка сессии ещё идёт. */
   checking: boolean;
-  /** Сессия истекла во время работы — показываем пояснение на странице входа. */
   expired: boolean;
   login: (email: string, password: string) => Promise<User>;
   register: (email: string, password: string) => Promise<User>;
@@ -57,7 +55,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string) => {
-      // Токен до входа и после входа разный: старый после входа отвергается (docs/API.md).
       await getCsrf(true);
       await authApi.login(email.trim(), password);
       resetCsrf();

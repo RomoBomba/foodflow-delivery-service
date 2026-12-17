@@ -107,7 +107,6 @@ public class MealPlanService {
             var suitable = suitableMeals(candidate);
             int supply = Math.min(candidate.dish().availablePortions(), suitable.size() * DAYS);
             for (int portion = 0; portion < supply; portion++) {
-                // Add this portion at most once to each possible count of breakfast, lunch and dinner.
                 Map<MealCounts, Allocation> next = new LinkedHashMap<>(cheapest);
                 for (var option : cheapest.entrySet()) {
                     BigDecimal price = option.getValue().price().add(candidate.dish().price());

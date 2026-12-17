@@ -5,7 +5,6 @@ import type { NamedRef, UUID } from '../api/types';
 interface DictionariesValue {
   categories: NamedRef[];
   ingredients: NamedRef[];
-  /** Кухни, у которых есть опубликованные блюда (отдельного публичного списка кухонь в API нет). */
   kitchens: NamedRef[];
   loaded: boolean;
   categoryName: (id: UUID) => string | undefined;

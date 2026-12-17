@@ -9,7 +9,6 @@ interface Props extends AriaAttributes {
   className?: string;
 }
 
-/** Single selection with keyboard navigation; focus stays on the combobox. */
 export function Select({ id, value, options, onChange, className = '', ...aria }: Props) {
   const listId = useId();
   const root = useRef<HTMLDivElement>(null);

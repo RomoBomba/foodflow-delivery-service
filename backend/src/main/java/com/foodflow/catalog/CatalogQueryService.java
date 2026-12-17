@@ -15,7 +15,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/** Read contract for other modules; repositories stay inside catalog. */
 @Service
 @Transactional(readOnly = true)
 public class CatalogQueryService {

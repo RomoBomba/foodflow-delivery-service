@@ -11,7 +11,6 @@ import { useAsync, useDocumentTitle, useSecondsSince } from '../../lib/hooks';
 import { useOrderRefresh } from '../../state/orderUpdates';
 import { RefreshInfo } from '../OrdersPage';
 
-/** Следующий шаг по таблице FR-16 и подпись кнопки. */
 const NEXT: Partial<Record<OrderStatus, { to: OrderStatus; label: string }>> = {
   CREATED: { to: 'PREPARING', label: 'Принять' },
   PREPARING: { to: 'DELIVERING', label: 'Передать в доставку' },
@@ -112,7 +111,6 @@ export function KitchenOrdersPage() {
           let items = list.filter((o) => column.statuses.includes(o.status));
           const done = column.statuses.includes('COMPLETED');
           if (done && !showAllDone) items = items.filter((o) => o.id === focusedOrder || new Date(o.updatedAt).toDateString() === today);
-          // Новые — старые сверху (очередь); остальные — свежие сверху.
           if (column.statuses[0] === 'CREATED') items = [...items].reverse();
           return (
             <section className="col" key={column.title} aria-label={column.title}>

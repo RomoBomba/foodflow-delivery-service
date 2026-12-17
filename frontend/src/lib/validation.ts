@@ -1,5 +1,3 @@
-// Клиентские проверки повторяют серверные (FR-01, FR-04, FR-06, FR-12, FR-19);
-// сервер всё равно проверяет всё заново (NFR-04).
 
 export type FieldErrors = Record<string, string>;
 
@@ -29,7 +27,6 @@ export function validateAddress(value: string): string | null {
   return null;
 }
 
-/** Телефон: 10–15 цифр, допустимы `+() -`, общая длина ≤ 25 (docs/API.md). */
 export function validatePhone(value: string): string | null {
   const phone = value.trim();
   if (!phone) return 'Введите телефон';
@@ -52,7 +49,6 @@ export function validateOptional(value: string, max: number): string | null {
   return value.trim().length > max ? `Не больше ${max} символов` : null;
 }
 
-/** Целое число из поля ввода или null, если поле пустое/некорректное. */
 export function parseInteger(value: string): number | null {
   const text = value.trim();
   if (!/^\d+$/.test(text)) return null;
@@ -60,7 +56,6 @@ export function parseInteger(value: string): number | null {
   return Number.isSafeInteger(number) ? number : null;
 }
 
-/** Цена: положительная, до 10 цифр перед точкой и 2 после (FR-06). */
 export function parsePrice(value: string): number | null {
   const text = value.trim().replace(',', '.');
   if (!/^\d{1,10}(\.\d{1,2})?$/.test(text)) return null;
@@ -72,10 +67,8 @@ export function isHttpUrl(value: string): boolean {
   return /^https?:\/\/\S+$/.test(value.trim()) && value.trim().length <= 2048;
 }
 
-/** Ключ попытки оформления: 8–128 символов [A-Za-z0-9._:-]; UUID подходит. */
 export function newIdempotencyKey(): string {
   const c: Crypto = globalThis.crypto;
-  // randomUUID доступен только в защищённом контексте (HTTPS или localhost).
   if (typeof c.randomUUID === 'function') return c.randomUUID();
   const bytes = new Uint8Array(16);
   c.getRandomValues(bytes);
@@ -86,7 +79,6 @@ export function isValidIdempotencyKey(key: string): boolean {
   return /^[A-Za-z0-9._:-]{8,128}$/.test(key);
 }
 
-/** Один или несколько телефонов/email; свободный текст не считается контактом. */
 export function validateContacts(value: string): string | null {
   if (!value.trim() || value.length > 500) return 'Укажите телефон или email, не больше 500 символов';
   for (const part of value.split(/[;,\n]/)) {

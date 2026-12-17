@@ -8,10 +8,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Чистые юнит-тесты правил валидации телефона и контактов кухни (без БД/контейнеров). */
 class ContactValidationTest {
 
-    // --- Телефон ---
 
     @ParameterizedTest
     @CsvSource(delimiterString = "|", value = {
@@ -28,13 +26,13 @@ class ContactValidationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "123456789",              // 9 цифр — меньше минимума
-            "1234567890123456",       // 16 цифр — больше максимума
-            "1111111111",             // одна повторяющаяся цифра
-            "222222222222222",        // 15 одинаковых цифр
-            "+7 (999) 123-45-6x",     // посторонний символ
-            "abcdefghij",             // вообще не цифры
-            "12345678901234567890123456" // длина больше 25 символов
+            "123456789",
+            "1234567890123456",
+            "1111111111",
+            "222222222222222",
+            "+7 (999) 123-45-6x",
+            "abcdefghij",
+            "12345678901234567890123456"
     })
     void rejectsInvalidPhoneNumbers(String phone) {
         assertThat(ContactValidation.phoneError(phone)).isNotBlank();
@@ -49,19 +47,18 @@ class ContactValidationTest {
 
     @Test
     void acceptsPhoneAtExactly25Characters() {
-        String phone = "1-2-3-4-5-6-7-8-9-0" + "-".repeat(6); // 25 символов, 10 цифр
+        String phone = "1-2-3-4-5-6-7-8-9-0" + "-".repeat(6);
         assertThat(phone).hasSize(25);
         assertThat(ContactValidation.phoneError(phone)).isNull();
     }
 
     @Test
     void rejectsPhoneLongerThan25CharactersEvenWithValidDigits() {
-        String phone = "1-2-3-4-5-6-7-8-9-0" + "-".repeat(7); // 26 символов, 10 цифр
+        String phone = "1-2-3-4-5-6-7-8-9-0" + "-".repeat(7);
         assertThat(phone).hasSize(26);
         assertThat(ContactValidation.phoneError(phone)).isNotBlank();
     }
 
-    // --- Контакты (телефон или email, несколько через ; , или перевод строки) ---
 
     @ParameterizedTest
     @CsvSource(delimiterString = "|", value = {
@@ -82,17 +79,17 @@ class ContactValidationTest {
 
     @Test
     void acceptsEmailAtExactly254Characters() {
-        String email = "a".repeat(249) + "@b.co"; // ровно 254 символа
+        String email = "a".repeat(249) + "@b.co";
         assertThat(email).hasSize(254);
         assertThat(ContactValidation.contactsError(email)).isNull();
     }
 
     @ParameterizedTest
     @CsvSource(delimiterString = "|", value = {
-            "hello world",                // нет ни телефона, ни email
-            "notanemail",                 // нет '@' и не телефон
-            "a@b",                        // email без точки в домене
-            "user@example.com; badcontact" // один из контактов некорректен
+            "hello world",
+            "notanemail",
+            "a@b",
+            "user@example.com; badcontact"
     })
     void rejectsInvalidContacts(String contacts) {
         assertThat(ContactValidation.contactsError(contacts)).isNotBlank();
@@ -107,7 +104,7 @@ class ContactValidationTest {
 
     @Test
     void rejectsEmailLongerThan254Characters() {
-        String email = "a".repeat(250) + "@b.co"; // 255 символов
+        String email = "a".repeat(250) + "@b.co";
         assertThat(email).hasSize(255);
         assertThat(ContactValidation.contactsError(email)).isNotBlank();
     }

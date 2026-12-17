@@ -8,7 +8,6 @@ import { homePathFor, useAuth } from '../state/auth';
 import type { User } from '../api/types';
 
 function targetAfterLogin(user: User, from?: string): string {
-  // Возвращаем на исходную страницу, только если она подходит роли.
   if (from && from !== '/login' && from !== '/register') {
     if (user.role === 'CLIENT' && !from.startsWith('/kitchen') && !from.startsWith('/admin')) return from;
     if (user.role === 'CLIENT' && from === '/kitchen/apply') return from;
@@ -117,7 +116,6 @@ export function RegisterPage() {
       }
       return;
     }
-    // Регистрация не открывает сессию — входим теми же данными.
     try {
       const me = await login(email, password);
       navigate(targetAfterLogin(me, from), { replace: true });

@@ -4,16 +4,11 @@ export interface AsyncState<T> {
   data: T | undefined;
   error: unknown;
   loading: boolean;
-  /** Время последней успешной загрузки. */
   loadedAt: number | null;
   reload: () => Promise<void>;
   setData: (value: T | ((previous: T | undefined) => T)) => void;
 }
 
-/**
- * Загружает данные и хранит последний успешный результат: при ошибке повторной
- * загрузки прежние данные не стираются (FR-17).
- */
 export function useAsync<T>(loader: () => Promise<T>, deps: unknown[]): AsyncState<T> {
   const [data, setDataState] = useState<T | undefined>(undefined);
   const [error, setError] = useState<unknown>(null);
@@ -44,7 +39,6 @@ export function useAsync<T>(loader: () => Promise<T>, deps: unknown[]): AsyncSta
     setDataState(undefined);
     setLoadedAt(null);
     void reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 
   const setData = useCallback((value: T | ((previous: T | undefined) => T)) => {
@@ -54,7 +48,6 @@ export function useAsync<T>(loader: () => Promise<T>, deps: unknown[]): AsyncSta
   return { data, error, loading, loadedAt, reload, setData };
 }
 
-/** Опрос раз в intervalMs, только пока вкладка активна (FR-17, NFR-10). */
 export function usePolling(callback: () => void, intervalMs: number, enabled = true): void {
   const callbackRef = useRef(callback);
   callbackRef.current = callback;
@@ -76,7 +69,6 @@ export function usePolling(callback: () => void, intervalMs: number, enabled = t
   }, [intervalMs, enabled]);
 }
 
-/** Секунды с момента timestamp, обновляются каждую секунду. */
 export function useSecondsSince(timestamp: number | null): number | null {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -86,7 +78,6 @@ export function useSecondsSince(timestamp: number | null): number | null {
   return timestamp === null ? null : Math.max(0, Math.round((now - timestamp) / 1000));
 }
 
-/** Черновик формы в sessionStorage: переживает перезагрузку вкладки (NFR-10). */
 export function useSessionDraft<T>(key: string, initial: T): [T, (value: T) => void, () => void] {
   const [value, setValue] = useState<T>(() => {
     try {
@@ -102,7 +93,6 @@ export function useSessionDraft<T>(key: string, initial: T): [T, (value: T) => v
       try {
         sessionStorage.setItem(key, JSON.stringify(next));
       } catch {
-        /* хранилище недоступно — черновик живёт только в памяти */
       }
     },
     [key],
@@ -111,7 +101,6 @@ export function useSessionDraft<T>(key: string, initial: T): [T, (value: T) => v
     try {
       sessionStorage.removeItem(key);
     } catch {
-      /* ignore */
     }
   }, [key]);
   return [value, update, clear];

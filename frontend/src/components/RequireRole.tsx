@@ -6,7 +6,6 @@ import { Empty, Loading } from './ui';
 
 const ROLE_LABEL: Record<UserRole, string> = { CLIENT: 'клиента', KITCHEN: 'кухни', ADMIN: 'администратора' };
 
-/** Клиентская проверка роли — только для навигации; права проверяет сервер (FR-02, NFR-03). */
 export function RequireRole({ roles, children }: { roles: UserRole[]; children: ReactNode }) {
   const { user, checking } = useAuth();
   const location = useLocation();

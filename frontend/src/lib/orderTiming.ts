@@ -17,7 +17,6 @@ export function formatElapsed(seconds: number): string {
   return hours ? `${hours}:${minutes}:${rest}` : `${minutes}:${rest}`;
 }
 
-/** Duration of the stage ended by each transition, from server timestamps. */
 export function transitionDurations(history: OrderHistoryEntry[]): Map<string, number> {
   const ordered = [...history].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
   const result = new Map<string, number>();
